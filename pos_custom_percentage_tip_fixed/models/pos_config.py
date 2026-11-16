@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #############################################################################
 #
 #    Cybrosys Technologies Pvt. Ltd.
@@ -26,4 +25,3 @@ class PosConfig(models.Model):
         string="Custom Percentage",
         help="Enter the percentage for custom tips",
     )
-

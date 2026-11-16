@@ -6,8 +6,8 @@
             <button t-if="this.pos.config.iface_tipproduct and this.pos.config.tip_product_id"
                 class="button btn btn-secondary btn-lg d-flex justify-content-center align-items-center w-100 lh-lg"
                 t-on-click="this.customTipButton">
-                <i class="oi me-2" data-icon="percent"/>
-                <span>Tip (<t t-out="this.tips.tip"/>)%</span>
+                <i class="oi me-2"/>
+                <span>Tip (<t t-out="this.tips.tip"/>%)</span>
             </button>
         </xpath>
     </t>

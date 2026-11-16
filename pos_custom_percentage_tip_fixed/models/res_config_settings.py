@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #############################################################################
 #
 #    Cybrosys Technologies Pvt. Ltd.
@@ -28,4 +27,3 @@ class ResConfigSettings(models.TransientModel):
         related="pos_config_id.custom_tip_percentage",
         readonly=False,
     )
-

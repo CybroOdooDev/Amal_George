@@ -71,7 +71,7 @@
               sequence="1">
     </menuitem>
     <menuitem id="config_on_shop_schedule"
-              name="Sitting Schedule"
+              name="Pet Sitting Schedules"
               parent="menu_pet_shop_config"
               action="sitting_schedule_action"
               groups="pet_shop_management.pet_shop_management_group_pet_manager"

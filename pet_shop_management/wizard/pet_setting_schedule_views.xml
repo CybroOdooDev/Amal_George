@@ -3,18 +3,26 @@
     <!-- Pet sittings schedule wizard action -->
     <record id="pet_sitting_schedule_action"
             model="ir.actions.act_window">
-        <field name="name">Pet Sitting Main Action</field>
+        <field name="name">Schedule Pet Sitting</field>
         <field name="type">ir.actions.act_window</field>
         <field name="res_model">pet.sitting.schedule</field>
         <field name="view_mode">form</field>
         <field name="target">new</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Schedule a pet sitting appointment
+            </p>
+            <p>
+                Assign a walker or sitter, specify start and end dates, and select pets and care services.
+            </p>
+        </field>
     </record>
     <!-- Pet sittings schedule wizard form view -->
     <record id="pet_sitting_schedule_view_form" model="ir.ui.view">
         <field name="name">pet.sitting.schedule.view.form</field>
         <field name="model">pet.sitting.schedule</field>
         <field name="arch" type="xml">
-            <form string="wizard">
+            <form string="Schedule Pet Sitting">
                 <group>
                     <group>
                         <field name="walker_sitting_id"/>

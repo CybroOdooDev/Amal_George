@@ -19,20 +19,26 @@
     'name': 'Pet Shop Management',
     'version': '20.0.1.0.0',
     'category': 'Sales',
-    'summary': """This module is used to mange pet sales and sitting.""",
-    'description': """This module is used to mange the pets sales and sitting
+    'summary': """This module is used to manage pet sales and sitting.""",
+
+
+    'description': """This module is used to manage pet sales and sitting
     services. It allows users to schedule pet sittings, which can be viewed and
     managed from the website portal.""",
     'author': 'Cybrosys Techno Solutions',
     'company': 'Cybrosys Techno Solutions',
     'maintainer': 'Cybrosys Techno Solutions',
     'website': 'https://www.cybrosys.com',
-    'depends': ['sale_management', 'hr', 'stock', 'website'],
+    'depends': ['sale', 'hr', 'stock', 'website'],
     'data': [
         'security/pet_shop_management_groups.xml',
         'security/ir.access.csv',
+        'security/pet_shop_management_security.xml',
         'data/ir_sequence_data.xml',
         'data/portal_entry_data.xml',
+        'report/pet_information_template.xml',
+        'report/report.xml',
+        'wizard/pet_setting_schedule_views.xml',
         'views/sitting_schedule_views.xml',
         'views/pet_type_views.xml',
         'views/product_product_views.xml',
@@ -43,9 +49,6 @@
         'views/hr_employee_views.xml',
         'views/res_partner_views.xml',
         'views/pet_shop_management_menu.xml',
-        'report/pet_information_template.xml',
-        'report/report.xml',
-        'wizard/pet_setting_schedule_views.xml',
     ],
     'images': ['static/description/banner.jpg'],
     'license': 'LGPL-3',

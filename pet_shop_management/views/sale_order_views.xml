@@ -2,8 +2,7 @@
 <odoo>
     <!-- Inheriting sale order to add new fields and buttons -->
     <record id="view_order_form" model="ir.ui.view">
-        <field name="name">sale.order.view.form.inherit.pet.shop.management
-        </field>
+        <field name="name">sale.order.view.form.inherit.pet.shop.management</field>
         <field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">

@@ -15,8 +15,7 @@
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
 #
 #############################################################################
-from odoo import http, _
-from odoo.exceptions import AccessError, MissingError
+from odoo import http
 from odoo.http import request
 from odoo.addons.portal.controllers.portal import CustomerPortal
 from odoo.addons.portal.controllers.portal import pager as portal_pager
@@ -27,7 +26,7 @@ class PortalPets(CustomerPortal):
 
     def _prepare_portal_counter_values(self, counter):
         if counter == 'pets_count':
-            return 'product.product', self._get_pets_domain(), 'sudo'
+            return 'product.product', self._get_pets_domain(), 'read'
         return super()._prepare_portal_counter_values(counter)
 
     def _pets_get_page_view_values(self, pets, access_token, **kwargs):
@@ -59,11 +58,17 @@ class PortalPets(CustomerPortal):
                        sortby=None):
         """ View list of pets in portal """
         values = self._prepare_portal_layout_values()
-        pet = request.env['product.product'].sudo()
+        pet = request.env['product.product']
         domain = self._get_pets_domain()
         searchbar_sortings = {
-            'date': {'label': _('Date'), 'order': 'create_date desc, id desc'},
-            'name': {'label': _('Name'), 'order': 'name asc, id desc'},
+            'date': {
+                'label': request.env._('Date'),
+                'order': 'create_date desc, id desc',
+            },
+            'name': {
+                'label': request.env._('Name'),
+                'order': 'name asc, id desc',
+            },
         }
         if not sortby or sortby not in searchbar_sortings:
             sortby = 'date'
@@ -89,21 +94,23 @@ class PortalPets(CustomerPortal):
             'default_url': '/my/pets',
             'searchbar_sortings': searchbar_sortings,
             'sortby': sortby,
+            'breadcrumbs_searchbar': True,
         })
         return request.render("pet_shop_management.portal_my_pets", values)
 
-    @http.route(['/my/pets/<int:pets_id>'], type='http', auth="public",
+    @http.route(['/my/pets/<int:pets_id>'], type='http', auth="user",
                 website=True)
     def portal_my_pets_detail(self, pets_id, access_token=None,
                               report_type=None, download=False, **kw):
         """ Detail information of pet """
-        pet_record = request.env['product.product'].sudo().browse(pets_id)
+        pet_record = request.env['product.product'].browse(pets_id)
         if not pet_record.exists() or not pet_record.is_pet:
             return request.redirect('/my')
 
         user = request.env.user
         if not user.has_group('base.group_user') and access_token is None:
-            if pet_record.customer_id != user.partner_id and pet_record.partner_id != user.partner_id:
+            if (pet_record.customer_id != user.partner_id and
+                    pet_record.partner_id != user.partner_id):
                 return request.redirect('/my')
 
         if report_type in ('html', 'pdf', 'text'):

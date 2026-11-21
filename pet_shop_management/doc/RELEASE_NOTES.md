@@ -1,6 +1,6 @@
 ## Module <pet_shop_management>
 
-#### 16.11.2026
+#### 2026-11-16
 #### Version 20.0.1.0.0
 ##### ADD
-- Initial commit for Pet Shop Management 
+- Initial commit for Pet Shop Management

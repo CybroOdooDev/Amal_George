@@ -16,7 +16,7 @@
 #
 #############################################################################
 from datetime import timedelta, date
-from odoo import api, fields, models, _
+from odoo import api, Command, fields, models
 from odoo.exceptions import UserError
 
 
@@ -24,67 +24,119 @@ class Product(models.Model):
     """ Inheriting pets as product """
     _inherit = 'product.product'
 
-    is_pet = fields.Boolean(string='Is Pet',
-                            help='This is used to identify the pet')
-    age = fields.Float(compute='_compute_age', string='Age',
-                       help='Age of the pet')
+    is_pet = fields.Boolean(
+        string='Is Pet', default=False, index=True,
+        help='Check this box to treat this product as a registered pet.'
+    )
+    age = fields.Float(
+        compute='_compute_age', string='Age', readonly=True,
+        help='Calculated age of the pet in years based on Date of Birth.'
+    )
+    month = fields.Integer(
+        compute='_compute_age', string='Month', readonly=True,
+        help='Calculated age in months (especially for pets under 1 year).'
+    )
     sex = fields.Selection([
         ('male', 'Male'),
         ('female', 'Female'),
         ('other', 'Other')
-    ], string='Sex', help='Gender of the pet')
-    dob = fields.Date(string='Date Of Birth', help='Date of birth of pet')
-    pet_type_id = fields.Many2one('pet.type', string='Pet Type',
-                                  help='Type of the pet')
-    color = fields.Char(string='Color', help='Color of the pet')
-    stay = fields.Char(string='Stay', help='Stay of the pet')
-    pet_seq = fields.Char(string='Pet Sequence No.', required=True,
-                          copy=False, readonly=True,
-                          index=True, default=lambda self: 'New',
-                          help="Sequence of the pet")
-    photo_one = fields.Binary(string='Photo 1', help='Photo of the pet')
-    photo_two = fields.Binary(string='Photo 2', help='Additional photo of the pet')
-    photo_three = fields.Binary(string='Photo 3', help='Alternative photo of the pet')
-    notes = fields.Text(string='Note', help="Additional notes")
-    veterinarian_id = fields.Many2one('hr.employee',
-                                      domain="[('is_veterinarian', '=', True)]",
-                                      string='Veterinarian',
-                                      help='Veterinarian of the pet')
-    is_contact = fields.Boolean(string='Contact if your pet has any hesitation',
-                                help='To know the pets have hesitation')
+    ], string='Sex', help='Biological sex or gender of the pet.')
+    dob = fields.Date(
+        string='Date Of Birth',
+        help='Date of birth of the pet, used to automatically calculate age.'
+    )
+    pet_type_id = fields.Many2one(
+        'pet.type', string='Pet Type', ondelete='set null',
+        help='Select species or breed category of pet (e.g. Dog, Cat).'
+    )
+    color = fields.Char(
+        string='Color',
+        help='Coat color, pattern, or distinctive visual markings of the pet.'
+    )
+    stay = fields.Char(
+        string='Stay',
+        help='Designated room, kennel, or accommodation instructions.'
+    )
+    pet_seq = fields.Char(
+        string='Pet Sequence No.', required=True, copy=False, readonly=True,
+        index=True, default=lambda self: 'New',
+        help="Unique alphanumeric reference code generated for the pet."
+    )
+    photo_one = fields.Binary(
+        string='Photo 1',
+        help='Primary identification image displayed on portal and reports.'
+    )
+    photo_two = fields.Binary(
+        string='Photo 2', help='Secondary photo of the pet for gallery view.'
+    )
+    photo_three = fields.Binary(
+        string='Photo 3', help='Additional profile photo of the pet.'
+    )
+    notes = fields.Text(
+        string='Note',
+        help="Special care, behavioral observations, and dietary notes."
+    )
+    veterinarian_id = fields.Many2one(
+        'hr.employee', domain="[('is_veterinarian', '=', True)]",
+        ondelete='set null', string='Veterinarian',
+        help='Licensed veterinarian employee assigned as primary doctor.'
+    )
+    is_contact = fields.Boolean(
+        string='Contact Owner on Distress', default=False,
+        help='Enable if the owner requests to be contacted immediately if '
+             'the pet shows reluctance, hesitation, or distress.'
+    )
     is_allergy = fields.Boolean(
-        string='Has your pet ever had any allergic reaction to a medicine?',
-        help='To know pets have allergic reaction')
+        string='Allergic to Medicine', default=False,
+        help='Indicates whether pet has recorded reactions to medicine.'
+    )
     is_reaction = fields.Boolean(
-        string='Has your pet ever had a reaction to a vaccine?',
-        help='To know pets have reaction to the vaccine.')
+        string='Reaction to Vaccine', default=False,
+        help='Indicates whether pet has prior adverse reactions to vaccines.'
+    )
     previous_reactions = fields.Text(
-        string='Has Your pet had any previous medical or surgical problems?',
-        help='To know the pets have any surgical problems')
-    pet_place = fields.Char(string='Where did your pet come from',
-                            default='Pet Store',
-                            help='Place Where your pet come from')
-    pet_food = fields.Char(string='what do you feed your pet',
-                           help='Name of your pet feed.')
-    is_pet_service = fields.Boolean(string='Is pet Service',
-                                    help="Identifies Pet as service")
-    pet_vaccines_ids = fields.One2many('pet.vaccines',
-                                       'pet_vaccine_id',
-                                       string='Pet Vaccines',
-                                       help='Vaccines done for the pets')
-    vaccine = fields.Binary(string='Vaccine Card', help='To upload the vaccine info')
-    customer_id = fields.Many2one('res.partner', string='Customer',
-                                  help='Owner of the pet',
-                                  domain="[('type', '!=', 'private')]")
-    responsible_id = fields.Many2one('res.users', string='Scheduler User',
-                                     default=lambda self: self.env.user,
-                                     required=True,
-                                     help='Responsible person of the pet')
-    partner_id = fields.Many2one('res.partner', string='Partner',
-                                 required=False, help="Name of the partner")
-    is_sale_order = fields.Boolean(string='Sale Order', default=False)
-    month = fields.Integer(string='Month', help='If the pet is below one year',
-                           compute="_compute_age")
+        string='Previous Medical or Surgical Problems',
+        help='Detailed record of past illnesses, surgeries, or conditions.'
+    )
+    pet_place = fields.Char(
+        string='Where Did Your Pet Come From?', default='Pet Store',
+        help='Origin or source of pet (e.g. Breeder, Shelter, Pet Store).'
+    )
+    pet_food = fields.Char(
+        string='What Do You Feed Your Pet?',
+        help='Specific dietary requirements, food brands, and routines.'
+    )
+    is_pet_service = fields.Boolean(
+        string='Is Pet Service', default=False, index=True,
+        help="Check this box if this product represents a pet care service."
+    )
+    pet_vaccines_ids = fields.One2many(
+        'pet.vaccines', 'pet_vaccine_id', string='Pet Vaccines',
+        help='Complete history of vaccinations and booster records for pet.'
+    )
+    vaccine = fields.Binary(
+        string='Vaccine Card',
+        help='Uploaded copy or photo of the official vaccination card.'
+    )
+    customer_id = fields.Many2one(
+        'res.partner', string='Customer', index=True, ondelete='set null',
+        help='Registered pet owner or customer responsible for this pet.',
+        domain="[('type', '!=', 'private')]"
+    )
+    responsible_id = fields.Many2one(
+        'res.users', string='Scheduler User',
+        default=lambda self: self.env.user,
+        required=True, ondelete='restrict',
+        help='Internal user responsible for scheduling care for this pet.'
+    )
+    partner_id = fields.Many2one(
+        'res.partner', string='Partner', required=False, ondelete='set null',
+        help="Associated secondary contact partner or guardian."
+    )
+    is_sale_order = fields.Boolean(
+        string='Sale Order Created', default=False, copy=False,
+        help='Indicates whether a sales quotation or order has been generated.'
+    )
 
     @api.depends('dob')
     def _compute_age(self):
@@ -101,8 +153,9 @@ class Product(models.Model):
         """ Creating sale order if there exists """
         partner = self.partner_id or self.customer_id
         if not partner:
-            raise UserError(_("Please assign a Customer or Partner before creating a Sale Order."))
+            partner = self.env.user.partner_id
 
+        sale = None
         if self.is_pet:
             if self.qty_available > 0:
                 sale = self.env['sale.order'].create({
@@ -116,10 +169,10 @@ class Product(models.Model):
                     'product_uom_qty': 1.0,
                     'price_unit': self.list_price,
                 }
-                sale.order_line = [(0, 0, vals)]
+                sale.order_line = [Command.create(vals)]
             else:
                 raise UserError(
-                    _("Available quantity is Zero."))
+                    self.env._("Available quantity is Zero."))
         elif self.is_pet_service:
             sale = self.env['sale.order'].create({
                 'partner_id': partner.id,
@@ -132,29 +185,30 @@ class Product(models.Model):
                 'product_uom_qty': 1.0,
                 'price_unit': self.list_price,
             }
-            sale.order_line = [(0, 0, vals)]
+            sale.order_line = [Command.create(vals)]
         else:
-            raise UserError(_("Nothing to sell."))
+            raise UserError(
+                self.env._("This action is only valid for pets or services."))
+
+        self.is_sale_order = True
         return {
             'type': 'ir.actions.act_window',
-            'target': 'current',
-            'name': _('Create Sale'),
+            'res_model': 'sale.order',
             'res_id': sale.id,
             'view_mode': 'form',
-            'res_model': 'sale.order',
+            'target': 'current',
         }
 
     @api.model_create_multi
     def create(self, vals_list):
-        """ To create the sequence """
+        """ Inherited to generate pet sequence """
         for vals in vals_list:
-            if vals.get('pet_seq', 'New') == 'New':
+            if vals.get('pet_seq', 'New') == 'New' and vals.get('is_pet'):
                 vals['pet_seq'] = self.env['ir.sequence'].next_by_code(
                     'pet.sequence') or 'New'
-        result = super().create(vals_list)
-        return result
+        return super().create(vals_list)
 
     def _get_report_base_filename(self):
+        """ Return base report name for customer portal download """
         self.ensure_one()
         return f"Pet - {self.pet_seq or self.name}"
-

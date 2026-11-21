@@ -54,7 +54,7 @@
                                 </a>
                             </td>
                             <td>
-                                <span class="fw-semibold" t-field="p.name"/>
+                                <span class="fw-semibold" t-out="p.name"/>
                             </td>
                             <td>
                                 <span t-if="p.pet_type_id" class="badge rounded-pill bg-light text-dark border" t-out="p.pet_type_id.name"/>
@@ -105,9 +105,9 @@
                                     <small>No image uploaded</small>
                                 </div>
                             </div>
-                            <h4 class="card-title fw-bold mb-1" t-field="pets.name"/>
+                            <h4 class="card-title fw-bold mb-1" t-out="pets.name"/>
                             <div class="mb-3">
-                                <span class="badge bg-secondary text-white" t-field="pets.pet_seq"/>
+                                <span class="badge bg-secondary text-white" t-out="pets.pet_seq"/>
                                 <span t-if="pets.pet_type_id" class="badge bg-primary text-white ms-1" t-out="pets.pet_type_id.name"/>
                             </div>
                             <div class="d-grid gap-2">
@@ -133,8 +133,16 @@
                             <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
                                 <span class="text-muted">Age</span>
                                 <span class="fw-semibold">
-                                    <t t-if="pets.age &gt; 0"><t t-out="int(pets.age)"/> Years</t>
-                                    <t t-elif="pets.month &gt; 0"><t t-out="pets.month"/> Months</t>
+                                    <t t-if="pets.age &gt;= 1">
+                                        <t t-out="int(pets.age)"/> Yr<t t-if="int(pets.age) &gt; 1">s</t>
+                                        <t t-if="pets.month &gt; 0"> (<t t-out="pets.month"/> Mo)</t>
+                                    </t>
+                                    <t t-elif="pets.month &gt; 0">
+                                        <t t-out="pets.month"/> Month<t t-if="pets.month &gt; 1">s</t>
+                                    </t>
+                                    <t t-elif="pets.dob">
+                                        &lt; 1 Month
+                                    </t>
                                     <t t-else="">-</t>
                                 </span>
                             </li>
@@ -183,9 +191,17 @@
                     <div class="p-3 bg-light rounded h-100">
                         <small class="text-muted text-uppercase d-block fw-semibold mb-1">Age</small>
                         <span class="fs-6 fw-bold">
-                            <t t-if="pets.age &gt; 0"><t t-out="int(pets.age)"/> Year<t t-if="int(pets.age) &gt; 1">s</t></t>
-                            <t t-if="pets.month &gt; 0"> (<t t-out="pets.month"/> Months)</t>
-                            <t t-if="not pets.dob">-</t>
+                            <t t-if="pets.age &gt;= 1">
+                                <t t-out="int(pets.age)"/> Year<t t-if="int(pets.age) &gt; 1">s</t>
+                                <t t-if="pets.month &gt; 0"> (<t t-out="pets.month"/> Months)</t>
+                            </t>
+                            <t t-elif="pets.month &gt; 0">
+                                <t t-out="pets.month"/> Month<t t-if="pets.month &gt; 1">s</t>
+                            </t>
+                            <t t-elif="pets.dob">
+                                &lt; 1 Month
+                            </t>
+                            <t t-else="">-</t>
                         </span>
                     </div>
                 </div>
@@ -259,7 +275,7 @@
                     </div>
                     <div class="col-md-4">
                         <div class="p-3 border rounded bg-white h-100 shadow-sm">
-                            <span class="small text-muted d-block mb-2">Contact on Hesitation?</span>
+                            <span class="small text-muted d-block mb-2">Contact Owner on Distress?</span>
                             <span t-if="pets.is_contact" class="badge bg-info text-dark fs-6">
                                 <i class="oi me-1" data-icon="phone"/> Yes
                             </span>

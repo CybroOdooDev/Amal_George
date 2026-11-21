@@ -15,5 +15,13 @@
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
 #
 #############################################################################
-from . import test_pet_shop_complete_workflow
-
+from . import test_product_product
+from . import test_sitting_schedule
+from . import test_sale_order
+from . import test_hr_employee
+from . import test_pet_type
+from . import test_pet_vaccines
+from . import test_working_time
+from . import test_report_pet_information
+from . import test_pet_setting_schedule
+from . import test_portal

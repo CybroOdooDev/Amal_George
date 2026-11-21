@@ -22,7 +22,13 @@ class HrEmployee(models.Model):
     """ Inheriting employee to identifies the walker /veterinarian """
     _inherit = 'hr.employee'
 
-    is_veterinarian = fields.Boolean(string='Is Veterinarian',
-                                     help='Identifies as a veterinarian')
-    is_walker_sitters = fields.Boolean(string='Walker',
-                                       help='Identifies as a sitter')
+    is_veterinarian = fields.Boolean(
+        string='Is Veterinarian', default=False,
+        help='Check this box if the employee is a licensed veterinarian '
+             'eligible to perform pet health checks and vaccinations.'
+    )
+    is_walker_sitters = fields.Boolean(
+        string='Is Pet Walker/Sitter', default=False,
+        help='Check this box if the employee is qualified and available '
+             'to accept pet walking and sitting appointments.'
+    )

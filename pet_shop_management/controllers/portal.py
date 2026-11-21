@@ -16,7 +16,7 @@
 #
 #############################################################################
 from datetime import date
-from odoo import http, _
+from odoo import http
 from odoo.http import request
 from odoo.addons.portal.controllers.portal import CustomerPortal
 from odoo.addons.portal.controllers.portal import pager as portal_pager
@@ -27,7 +27,7 @@ class PortalSittingsSchedules(CustomerPortal):
 
     def _prepare_portal_counter_values(self, counter):
         if counter == 'sittings_count':
-            return 'sitting.schedule', self._get_sittings_domain(), 'sudo'
+            return 'sitting.schedule', self._get_sittings_domain(), 'read'
         return super()._prepare_portal_counter_values(counter)
 
     def _sittings_get_page_view_values(self, sittings, access_token, **kwargs):
@@ -55,10 +55,13 @@ class PortalSittingsSchedules(CustomerPortal):
                            sortby=None):
         """ Display sittings in portal """
         values = self._prepare_portal_layout_values()
-        sitting = request.env['sitting.schedule'].sudo()
+        sitting = request.env['sitting.schedule']
         domain = self._get_sittings_domain()
         searchbar_sortings = {
-            'date': {'label': _('Date'), 'order': 'date_start desc, id desc'},
+            'date': {
+                'label': request.env._('Date'),
+                'order': 'date_start desc, id desc',
+            },
         }
         if not sortby or sortby not in searchbar_sortings:
             sortby = 'date'
@@ -73,8 +76,10 @@ class PortalSittingsSchedules(CustomerPortal):
             page=page,
             step=self._items_per_page
         )
-        sittings = sitting.search(domain, order=order, limit=self._items_per_page,
-                                  offset=pager['offset'])
+        sittings = sitting.search(
+            domain, order=order, limit=self._items_per_page,
+            offset=pager['offset']
+        )
         request.session['my_sittings_history'] = sittings.ids[:100]
         values.update({
             'date': date_begin,
@@ -84,5 +89,6 @@ class PortalSittingsSchedules(CustomerPortal):
             'default_url': '/my/sittings',
             'searchbar_sortings': searchbar_sortings,
             'sortby': sortby,
+            'breadcrumbs_searchbar': True,
         })
         return request.render("pet_shop_management.portal_my_sittings", values)

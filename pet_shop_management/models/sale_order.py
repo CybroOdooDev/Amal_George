@@ -15,22 +15,26 @@
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
 #
 #############################################################################
-from odoo import fields, models, _
+from odoo import fields, models
 
 
 class SaleOrder(models.Model):
     """ Model for recording Pet sittings """
     _inherit = 'sale.order'
 
-    pet_sittings = fields.Boolean(default=False, string="Pet Sittings",
-                                  help="Identify as pet sitting.")
+    pet_sittings = fields.Boolean(
+        default=False, string="Pet Sittings", copy=False,
+        help="Indicates whether pet sitting schedules are linked with or "
+             "scheduled from this sales order."
+    )
 
     def pet_sitting(self):
         """ Sitting Schedule wizards """
         self.pet_sittings = True
-        walker = self.order_line.filtered(lambda l: l.walker_sitting).walker_sitting[:1]
+        walker = self.order_line.filtered(
+            lambda line: line.walker_sitting
+        ).walker_sitting[:1]
         ctx = {
-            'default_model_id': self.id,
             'default_reference_id': self.id,
             'default_schedule_description': self.name,
         }
@@ -39,7 +43,7 @@ class SaleOrder(models.Model):
         return {
             'type': 'ir.actions.act_window',
             'target': 'new',
-            'name': _('Pet Sitting Schedule'),
+            'name': self.env._('Pet Sitting Schedule'),
             'view_mode': 'form',
             'res_model': 'pet.sitting.schedule',
             'context': ctx,
@@ -50,7 +54,7 @@ class SaleOrder(models.Model):
         return {
             'type': 'ir.actions.act_window',
             'target': 'current',
-            'name': _('Meetings'),
+            'name': self.env._('Meetings'),
             'view_mode': 'calendar,list,form',
             'res_model': 'sitting.schedule',
             'domain': [('number_id', '=', self.id)],
@@ -62,7 +66,11 @@ class SaleOrderLine(models.Model):
     """ Inheriting sale order line to add a new field """
     _inherit = 'sale.order.line'
 
-    walker_sitting = fields.Many2one('hr.employee',
-                                     domain="[('is_walker_sitters', '=', True)]",
-                                     string='Walker/Sitting',
-                                     help='Identifies as Pet walker')
+    walker_sitting = fields.Many2one(
+        'hr.employee',
+        domain="[('is_walker_sitters', '=', True)]",
+        ondelete='set null',
+        string='Walker/Sitter',
+        help='Assigned pet walker or sitter employee responsible for '
+             'delivering this service order line.'
+    )

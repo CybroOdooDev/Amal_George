@@ -1,0 +1,404 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="bike_lease_saas.BikeLeaseDashboard">
+        <div class="o_bike_lease_dashboard">
+            <!-- Header & Filters Bar -->
+            <div class="o_dashboard_header d-flex flex-wrap justify-content-between align-items-center mb-4">
+                <div class="o_dashboard_title d-flex align-items-center me-3 mb-2 mb-md-0">
+                    <i class="oi text-primary fs-3 me-2" data-icon="grid_view"/>
+                    <div>
+                        <h2>Bike Lease Analytics Dashboard</h2>
+                        <span class="text-muted small">Real-time Fleet Performance, Revenue &amp; Operational Analytics</span>
+                    </div>
+                </div>
+
+                <div class="o_dashboard_filters d-flex flex-wrap align-items-center">
+                    <div class="me-2 mb-1">
+                        <select class="form-select form-select-sm" t-on-change="this.onPeriodFilterChange">
+                            <option value="month" t-att-selected="this.state.periodFilter == 'month'">Period: This Month</option>
+                            <option value="quarter" t-att-selected="this.state.periodFilter == 'quarter'">Period: This Quarter</option>
+                            <option value="year" t-att-selected="this.state.periodFilter == 'year'">Period: This Year</option>
+                            <option value="all" t-att-selected="this.state.periodFilter == 'all'">Period: All Time</option>
+                        </select>
+                    </div>
+
+                    <div class="me-2 mb-1" t-if="this.state.filterOptions.models and this.state.filterOptions.models.length">
+                        <select class="form-select form-select-sm" t-on-change="this.onModelFilterChange">
+                            <option value="all" t-att-selected="this.state.modelFilter == 'all'">Model: All Models</option>
+                            <t t-foreach="this.state.filterOptions.models" t-as="m" t-key="m.id">
+                                <option t-att-value="m.id" t-att-selected="this.state.modelFilter == m.id.toString()"><t t-out="m.name"/></option>
+                            </t>
+                        </select>
+                    </div>
+
+                    <div class="me-2 mb-1">
+                        <select class="form-select form-select-sm" t-on-change="this.onStatusFilterChange">
+                            <option value="all" t-att-selected="this.state.statusFilter == 'all'">Status: All Contracts</option>
+                            <option value="active" t-att-selected="this.state.statusFilter == 'active'">Status: Active</option>
+                            <option value="draft" t-att-selected="this.state.statusFilter == 'draft'">Status: Draft</option>
+                        </select>
+                    </div>
+
+                    <button class="btn btn-sm btn-outline-primary mb-1 d-flex align-items-center" t-on-click="this.refreshDashboard">
+                        <i class="oi me-1" data-icon="redo"/> Refresh
+                    </button>
+                </div>
+            </div>
+
+            <!-- Loading Spinner -->
+            <div t-if="this.state.isLoading" class="text-center py-5">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <p class="mt-2 text-muted fw-semibold">Fetching Fleet Analytics...</p>
+            </div>
+
+            <t t-if="!this.state.isLoading">
+                <!-- Hero Featured Card & KPI Grid Section -->
+                <div class="row g-3 mb-4 align-items-stretch">
+                    <!-- Big Action Hero Card (Left Side - Create New Application Action Card) -->
+                    <div class="col-12 col-lg-4 col-xl-3">
+                        <div class="o_hero_featured_card o_create_app_card h-100 position-relative p-4 d-flex flex-column justify-content-between" t-on-click="this.onCreateApplication" role="button" title="Click to Create New Lease Application">
+                            <div>
+                                <div class="o_hero_welcome_text mb-1">Welcome back,</div>
+                                <h2 class="o_hero_headline fw-bold mb-3">Bike Lease Administrator</h2>
+                                <p class="o_hero_description mb-0">
+                                    Glad to see you again! All fleet contracts and classes are running smoothly today. Check the status of upcoming expiries below.
+                                </p>
+                            </div>
+                            <div class="mt-4">
+                                <button class="btn btn-sm rounded-pill px-3 py-2 fw-semibold o_btn_create_app d-inline-flex align-items-center" t-on-click.stop="this.onCreateApplication">
+                                    Create New Application <i class="oi ms-2" data-icon="east"/>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Side: Grid of 8 KPI Cards (2 Lines of 4 Cards Each) -->
+                    <div class="col-12 col-lg-8 col-xl-9">
+                        <div class="row g-3 h-100">
+                            <!-- KPI 1: Fleet Utilization Rate -->
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <div class="o_kpi_card d-flex align-items-center h-100">
+                                    <div class="o_kpi_icon_wrapper o_kpi_icon_blue me-2">
+                                        <i class="oi" data-icon="settings"/>
+                                    </div>
+                                    <div class="flex-grow-1 overflow-hidden">
+                                        <div class="o_kpi_title text-truncate">Fleet Utilization</div>
+                                        <div class="o_kpi_value text-truncate">
+                                            <t t-out="this.state.kpi.utilization_rate"/>%
+                                        </div>
+                                        <div class="o_kpi_subtext text-truncate">
+                                            <span class="fw-bold text-dark"><t t-out="this.state.kpi.leased_count"/></span> Leased / <t t-out="this.state.kpi.total_bikes"/> Active
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- KPI 2: Available Ready Fleet -->
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <div class="o_kpi_card d-flex align-items-center h-100">
+                                    <div class="o_kpi_icon_wrapper o_kpi_icon_cyan me-2">
+                                        <i class="oi" data-icon="check"/>
+                                    </div>
+                                    <div class="flex-grow-1 overflow-hidden">
+                                        <div class="o_kpi_title text-truncate">Available Fleet</div>
+                                        <div class="o_kpi_value text-cyan text-truncate">
+                                            <t t-out="this.state.kpi.available_count"/> <span class="fs-6 fw-normal text-muted">Bikes</span>
+                                        </div>
+                                        <div class="o_kpi_subtext text-truncate">
+                                            <span class="fw-bold text-dark"><t t-out="this.state.kpi.avail_rate"/>%</span> Ready for Lease
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- KPI 3: Active Lease Contracts -->
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <div class="o_kpi_card d-flex align-items-center h-100">
+                                    <div class="o_kpi_icon_wrapper o_kpi_icon_indigo me-2">
+                                        <i class="oi" data-icon="article"/>
+                                    </div>
+                                    <div class="flex-grow-1 overflow-hidden">
+                                        <div class="o_kpi_title text-truncate">Active Contracts</div>
+                                        <div class="o_kpi_value text-indigo text-truncate">
+                                            <t t-out="this.state.kpi.active_contracts_count"/> <span class="fs-6 fw-normal text-muted">Active</span>
+                                        </div>
+                                        <div class="o_kpi_subtext text-truncate">
+                                            <span class="fw-bold text-dark"><t t-out="this.state.kpi.expiring_contracts_count"/></span> Expiring (<t t-out="this.state.kpi.total_contracts"/> Total)
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- KPI 4: Lease Applications Funnel -->
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <div class="o_kpi_card d-flex align-items-center h-100">
+                                    <div class="o_kpi_icon_wrapper o_kpi_icon_purple me-2">
+                                        <i class="oi" data-icon="mail"/>
+                                    </div>
+                                    <div class="flex-grow-1 overflow-hidden">
+                                        <div class="o_kpi_title text-truncate">Applications Funnel</div>
+                                        <div class="o_kpi_value text-purple text-truncate">
+                                            <t t-out="this.state.kpi.pending_apps_count"/> <span class="fs-6 fw-normal text-muted">Pending</span>
+                                        </div>
+                                        <div class="o_kpi_subtext text-truncate">
+                                            <span class="fw-bold text-dark"><t t-out="this.state.kpi.app_approval_rate"/>%</span> Approval Rate
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- KPI 5: Active Invoiced Revenue -->
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <div class="o_kpi_card d-flex align-items-center h-100">
+                                    <div class="o_kpi_icon_wrapper o_kpi_icon_emerald me-2">
+                                        <i class="oi" data-icon="sell"/>
+                                    </div>
+                                    <div class="flex-grow-1 overflow-hidden">
+                                        <div class="o_kpi_title text-truncate">Invoiced Revenue</div>
+                                        <div class="o_kpi_value text-success text-truncate">
+                                            <t t-out="this.state.kpi.total_revenue"/>
+                                        </div>
+                                        <div class="o_kpi_subtext text-truncate">
+                                            Collected: <span class="fw-bold"><t t-out="this.state.kpi.collected_cash"/></span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- KPI 6: Cash Collection Efficiency -->
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <div class="o_kpi_card d-flex align-items-center h-100">
+                                    <div class="o_kpi_icon_wrapper o_kpi_icon_teal me-2">
+                                        <i class="oi" data-icon="badge"/>
+                                    </div>
+                                    <div class="flex-grow-1 overflow-hidden">
+                                        <div class="o_kpi_title text-truncate">Collection Efficiency</div>
+                                        <div class="o_kpi_value text-teal text-truncate">
+                                            <t t-out="this.state.kpi.collection_efficiency"/>%
+                                        </div>
+                                        <div class="o_kpi_subtext text-truncate">
+                                            <span class="fw-bold text-dark"><t t-out="this.state.kpi.paid_invoices_count"/></span> Paid Invoices
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- KPI 7: Overdue Receivables Alert -->
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <div class="o_kpi_card d-flex align-items-center h-100">
+                                    <div class="o_kpi_icon_wrapper o_kpi_icon_orange me-2">
+                                        <i class="oi" data-icon="warning"/>
+                                    </div>
+                                    <div class="flex-grow-1 overflow-hidden">
+                                        <div class="o_kpi_title text-truncate">Overdue Receivables</div>
+                                        <div class="o_kpi_value text-orange text-truncate">
+                                            <t t-out="this.state.kpi.overdue_amount"/>
+                                        </div>
+                                        <div class="o_kpi_subtext text-truncate">
+                                            <span class="badge bg-warning text-dark"><t t-out="this.state.kpi.overdue_count"/> Overdue</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- KPI 8: Maintenance & Repair Load -->
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <div class="o_kpi_card d-flex align-items-center h-100">
+                                    <div class="o_kpi_icon_wrapper o_kpi_icon_rose me-2">
+                                        <i class="oi" data-icon="settings"/>
+                                    </div>
+                                    <div class="flex-grow-1 overflow-hidden">
+                                        <div class="o_kpi_title text-truncate">Maintenance Load</div>
+                                        <div class="o_kpi_value text-danger text-truncate">
+                                            <t t-out="this.state.kpi.active_repair_count"/> <span class="fs-6 fw-normal text-muted">In Repair</span>
+                                        </div>
+                                        <div class="o_kpi_subtext text-truncate">
+                                            Repair Cost: <span class="fw-bold text-dark"><t t-out="this.state.kpi.repair_cost"/></span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Row 1 Charts: Fleet Status & Revenue/Cashflow Trend -->
+                <div class="row g-3 mb-4">
+                    <div class="col-12 col-lg-4">
+                        <div class="o_dashboard_card h-100 mb-0">
+                            <div class="o_dashboard_card_header">
+                                <h3 class="o_dashboard_card_title"><i class="oi text-primary me-2" data-icon="visibility"/>Fleet Status Distribution</h3>
+                                <span class="badge bg-light text-dark">Real-time</span>
+                            </div>
+                            <div class="o_chart_container">
+                                <canvas id="chart_fleet_status"/>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-lg-8">
+                        <div class="o_dashboard_card h-100 mb-0">
+                            <div class="o_dashboard_card_header">
+                                <h3 class="o_dashboard_card_title"><i class="oi text-primary me-2" data-icon="sell"/>Revenue Trend (Paid Invoices)</h3>
+                                <span class="badge bg-light text-dark">Posted &amp; Paid Invoices</span>
+                            </div>
+                            <div class="o_chart_container">
+                                <canvas id="chart_revenue_trend"/>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Row 2 Charts: Vehicle Model Revenue Yield & Reliability Matrix -->
+                <div class="row g-3 mb-4">
+                    <div class="col-12 col-lg-5">
+                        <div class="o_dashboard_card h-100 mb-0">
+                            <div class="o_dashboard_card_header">
+                                <h3 class="o_dashboard_card_title"><i class="oi text-info me-2" data-icon="star"/>Bike Model Revenue Yield</h3>
+                                <span class="badge bg-light text-dark">Polar Area</span>
+                            </div>
+                            <div class="o_chart_container">
+                                <canvas id="chart_model_yield"/>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-lg-7">
+                        <div class="o_dashboard_card h-100 mb-0">
+                            <div class="o_dashboard_card_header">
+                                <h3 class="o_dashboard_card_title"><i class="oi text-indigo me-2" data-icon="badge"/>Fleet Reliability Matrix</h3>
+                                <span class="badge bg-light text-dark">Metric Comparison (0-100%)</span>
+                            </div>
+                            <div class="o_chart_container">
+                                <canvas id="chart_reliability"/>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Row 3 Chart: Lease Plan Distribution -->
+                <div class="row g-3 mb-4">
+                    <div class="col-12">
+                        <div class="o_dashboard_card mb-0">
+                            <div class="o_dashboard_card_header">
+                                <h3 class="o_dashboard_card_title"><i class="oi text-purple me-2" data-icon="article"/>Lease Plan Distribution</h3>
+                                <span class="badge bg-light text-dark">Contract Count by Plan</span>
+                            </div>
+                            <div class="o_chart_container o_chart_container_tall">
+                                <canvas id="chart_lease_plan_dist"/>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Row 4 Data Tables -->
+                <div class="row g-3 mb-5">
+                    <!-- Table 1: Overdue Receivables Watchlist -->
+                    <div class="col-12 col-xl-6">
+                        <div class="o_dashboard_card h-100 mb-0">
+                            <div class="o_dashboard_card_header">
+                                <h3 class="o_dashboard_card_title text-warning">
+                                    <i class="oi me-2" data-icon="warning"/>Overdue Receivables Watchlist
+                                </h3>
+                                <span class="badge bg-warning text-dark"><t t-out="(this.state.tables.overdue || []).length"/> Pending</span>
+                            </div>
+                            <div class="o_dashboard_table_wrapper">
+                                <table class="o_dashboard_table">
+                                    <thead>
+                                        <tr>
+                                            <th>Customer</th>
+                                            <th>Contract</th>
+                                            <th>Bike Name</th>
+                                            <th>Days Overdue</th>
+                                            <th>Unpaid Amount</th>
+                                            <th>Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <t t-if="!this.state.tables.overdue || this.state.tables.overdue.length == 0">
+                                            <tr>
+                                                <td colspan="6" class="text-center text-muted py-3">No overdue installments found.</td>
+                                            </tr>
+                                        </t>
+                                        <t t-foreach="this.state.tables.overdue || []" t-as="row" t-key="row.id">
+                                            <tr>
+                                                <td class="fw-bold"><t t-out="row.customer"/></td>
+                                                <td><span class="badge bg-light text-dark border"><t t-out="row.contract"/></span></td>
+                                                <td><t t-out="row.bike"/></td>
+                                                <td><span class="badge bg-danger-light text-danger"><t t-out="row.days_overdue"/> Days</span></td>
+                                                <td class="fw-bold text-danger"><t t-out="row.amount"/></td>
+                                                <td>
+                                                    <button t-if="row.contract_id" class="btn btn-xs btn-outline-primary o_table_btn" t-on-click="() => this.openContract(row.contract_id)">
+                                                        View Contract
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        </t>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Table 2: Recent Return & Inspection Settlements -->
+                    <div class="col-12 col-xl-6">
+                        <div class="o_dashboard_card h-100 mb-0">
+                            <div class="o_dashboard_card_header">
+                                <h3 class="o_dashboard_card_title text-primary">
+                                    <i class="oi me-2" data-icon="schedule"/>Recent Return &amp; Inspection Settlements
+                                </h3>
+                                <span class="badge bg-primary text-white"><t t-out="(this.state.tables.returns || []).length"/> Inspections</span>
+                            </div>
+                            <div class="o_dashboard_table_wrapper">
+                                <table class="o_dashboard_table">
+                                    <thead>
+                                        <tr>
+                                            <th>Contract #</th>
+                                            <th>Customer</th>
+                                            <th>Returned</th>
+                                            <th>Repair Charge</th>
+                                            <th>Refund Net</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <t t-if="!this.state.tables.returns || this.state.tables.returns.length == 0">
+                                            <tr>
+                                                <td colspan="6" class="text-center text-muted py-3">No recent return inspection records found.</td>
+                                            </tr>
+                                        </t>
+                                        <t t-foreach="this.state.tables.returns || []" t-as="row" t-key="row.id">
+                                            <tr>
+                                                <td>
+                                                    <a href="#" t-if="row.contract_id" class="fw-bold text-primary text-decoration-none" t-on-click.prevent="() => this.openContract(row.contract_id)">
+                                                        <t t-out="row.contract"/>
+                                                    </a>
+                                                    <t t-else=""><t t-out="row.contract"/></t>
+                                                </td>
+                                                <td><t t-out="row.customer"/></td>
+                                                <td>
+                                                    <span t-att-class="row.returned == 'Yes' ? 'badge bg-success-light text-success' : 'badge bg-secondary-light text-secondary'">
+                                                        <t t-out="row.returned"/>
+                                                    </span>
+                                                </td>
+                                                <td><t t-out="row.repair_charge"/></td>
+                                                <td class="fw-bold"><t t-out="row.settlement"/></td>
+                                                <td>
+                                                    <span t-att-class="row.status.includes('Settled') ? 'badge bg-success text-white' : 'badge bg-info text-white'">
+                                                        <t t-out="row.status"/>
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        </t>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </t>
+        </div>
+    </t>
+</templates>

@@ -1,0 +1,502 @@
+/* ==========================================================================
+   Bike Lease SaaS Analytics Dashboard - Modern Enterprise Theme (Odoo 20)
+   ========================================================================== */
+
+/* Main Container */
+.o_bike_lease_dashboard {
+    background: #f8fafc !important;
+    height: 100%;
+    min-height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 1.75rem 2rem 4rem 2rem !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #0f172a;
+    position: relative;
+}
+
+/* Base Card Design System */
+.o_dashboard_header,
+.o_kpi_card,
+.o_dashboard_card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 16px !important;
+    box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 1px 2px -1px rgba(15, 23, 42, 0.03);
+    position: relative;
+    z-index: 1;
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.25s ease;
+}
+
+/* ==========================================================================
+   Header Bar & Controls
+   ========================================================================== */
+.o_dashboard_header {
+    padding: 1.15rem 1.6rem;
+    margin-bottom: 1.75rem;
+    background: #ffffff;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.o_dashboard_title h2 {
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    margin: 0;
+    color: #0f172a;
+    line-height: 1.25;
+}
+
+.o_dashboard_title .text-muted {
+    color: #64748b !important;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.o_dashboard_title i.oi {
+    color: #0284c7 !important;
+    font-size: 1.75rem !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Glass Select & Controls */
+.o_dashboard_filters {
+    gap: 0.65rem;
+}
+
+.o_dashboard_filters select {
+    background-color: #f8fafc !important;
+    color: #1e293b !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 20px !important;
+    padding: 0.45rem 1.15rem !important;
+    font-size: 0.85rem !important;
+    font-weight: 600 !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.o_dashboard_filters select:focus,
+.o_dashboard_filters select:hover {
+    background-color: #ffffff !important;
+    border-color: #0284c7 !important;
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15) !important;
+    outline: none !important;
+}
+
+/* Glowing Refresh Button */
+.o_dashboard_filters .btn-outline-primary {
+    background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 20px !important;
+    padding: 0.45rem 1.25rem !important;
+    font-size: 0.85rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.02em !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
+    transition: all 0.25s ease !important;
+}
+
+.o_dashboard_filters .btn-outline-primary:hover {
+    background: linear-gradient(135deg, #0369a1 0%, #1d4ed8 100%) !important;
+    transform: translateY(-1px) !important;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35) !important;
+}
+
+.o_dashboard_filters .btn-outline-primary:active {
+    transform: translateY(0) !important;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2) !important;
+}
+
+/* ==========================================================================
+   Hero Action Card (Create New Application)
+   ========================================================================== */
+.o_hero_featured_card.o_create_app_card {
+    cursor: pointer;
+    background: linear-gradient(135deg, #0284c7 0%, #2563eb 55%, #4f46e5 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 10px 25px -5px rgba(37, 99, 235, 0.25), 0 8px 10px -6px rgba(37, 99, 235, 0.2) !important;
+    overflow: hidden;
+    padding: 1.6rem !important;
+    color: #ffffff;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.o_hero_featured_card.o_create_app_card:hover {
+    transform: translateY(-3px) !important;
+    box-shadow: 0 20px 35px -5px rgba(37, 99, 235, 0.35), 0 10px 10px -5px rgba(37, 99, 235, 0.25) !important;
+    border-color: rgba(255, 255, 255, 0.4) !important;
+}
+
+.o_create_app_card .o_hero_welcome_text {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.85) !important;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.o_create_app_card .o_hero_headline {
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: #ffffff !important;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    margin-top: 0.35rem;
+    margin-bottom: 0.75rem;
+}
+
+.o_create_app_card .o_hero_description {
+    font-size: 0.835rem;
+    color: rgba(255, 255, 255, 0.9) !important;
+    line-height: 1.55;
+}
+
+.o_btn_create_app {
+    background: #ffffff !important;
+    border: none !important;
+    color: #1d4ed8 !important;
+    border-radius: 20px !important;
+    padding: 0.5rem 1.25rem !important;
+    font-size: 0.85rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.01em !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15) !important;
+    transition: all 0.25s ease !important;
+}
+
+.o_btn_create_app:hover {
+    background: #f8fafc !important;
+    color: #0369a1 !important;
+    transform: translateY(-1px) scale(1.02) !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2) !important;
+}
+
+/* ==========================================================================
+   KPI Summary Metric Cards
+   ========================================================================== */
+.o_kpi_card {
+    padding: 1.15rem 1.25rem;
+    height: 100%;
+    display: flex;
+    align-items: center;
+}
+
+.o_kpi_card:hover {
+    transform: translateY(-2px);
+    border-color: #cbd5e1 !important;
+    box-shadow: 0 10px 20px -5px rgba(15, 23, 42, 0.06), 0 4px 6px -4px rgba(15, 23, 42, 0.04);
+}
+
+.o_kpi_icon_wrapper {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.35rem;
+    margin-right: 0.85rem;
+    transition: transform 0.25s ease;
+}
+
+.o_kpi_card:hover .o_kpi_icon_wrapper {
+    transform: scale(1.08);
+}
+
+.o_kpi_icon_blue {
+    background: #e0f2fe;
+    color: #0284c7;
+}
+
+.o_kpi_icon_cyan {
+    background: #cffafe;
+    color: #0891b2;
+}
+
+.o_kpi_icon_indigo {
+    background: #e0e7ff;
+    color: #4f46e5;
+}
+
+.o_kpi_icon_purple {
+    background: #f3e8ff;
+    color: #7e22ce;
+}
+
+.o_kpi_icon_emerald {
+    background: #dcfce7;
+    color: #059669;
+}
+
+.o_kpi_icon_teal {
+    background: #ccfbf1;
+    color: #0d9488;
+}
+
+.o_kpi_icon_orange {
+    background: #ffedd5;
+    color: #ea580c;
+}
+
+.o_kpi_icon_rose {
+    background: #ffe4e6;
+    color: #e11d48;
+}
+
+.o_kpi_title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #64748b;
+    margin-bottom: 0.2rem;
+}
+
+.o_kpi_value {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+}
+
+.o_kpi_value.text-success {
+    color: #059669 !important;
+}
+
+.o_kpi_value.text-cyan {
+    color: #0891b2 !important;
+}
+
+.o_kpi_value.text-indigo {
+    color: #4f46e5 !important;
+}
+
+.o_kpi_value.text-purple {
+    color: #7e22ce !important;
+}
+
+.o_kpi_value.text-teal {
+    color: #0d9488 !important;
+}
+
+.o_kpi_value.text-orange {
+    color: #c2410c !important;
+}
+
+.o_kpi_value.text-danger {
+    color: #e11d48 !important;
+}
+
+.o_kpi_subtext {
+    font-size: 0.775rem;
+    color: #64748b;
+    margin-top: 0.25rem;
+}
+
+.o_kpi_subtext .fw-bold.text-dark {
+    color: #0f172a !important;
+}
+
+/* ==========================================================================
+   Charts & Section Cards
+   ========================================================================== */
+.o_dashboard_card {
+    padding: 1.4rem 1.6rem;
+    margin-bottom: 1.5rem;
+}
+
+.o_dashboard_card_header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.o_dashboard_card_title {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    letter-spacing: -0.015em;
+}
+
+.o_dashboard_card_title i.oi {
+    font-size: 1.2rem;
+}
+
+.o_dashboard_card_header .badge {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 0.3rem 0.7rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.o_chart_container {
+    position: relative;
+    width: 100%;
+    height: 310px;
+}
+
+.o_chart_container_tall {
+    height: 350px;
+}
+
+.o_chart_scroll_wrapper {
+    width: 100%;
+    position: relative;
+}
+
+.o_chart_container_scroll {
+    width: 100%;
+    height: 310px;
+    position: relative;
+}
+
+/* ==========================================================================
+   Data Tables (Watchlist & Return Settlements)
+   ========================================================================== */
+.o_dashboard_table_wrapper {
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: 380px;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0 !important;
+    background: #ffffff;
+}
+
+.o_dashboard_table_wrapper::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.o_dashboard_table_wrapper::-webkit-scrollbar-track {
+    background: #f8fafc;
+}
+
+.o_dashboard_table_wrapper::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 3px;
+}
+
+.o_dashboard_table_wrapper::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+.o_dashboard_table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.o_dashboard_table th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.8rem 1rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.o_dashboard_table td {
+    padding: 0.85rem 1rem;
+    font-size: 0.85rem;
+    color: #1e293b;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+}
+
+.o_dashboard_table tr:last-child td {
+    border-bottom: none;
+}
+
+.o_dashboard_table tr:hover td {
+    background: rgba(2, 132, 199, 0.03);
+}
+
+/* Refined Pill Badges */
+.badge.bg-warning-light {
+    background: #fef3c7 !important;
+    color: #b45309 !important;
+    border: 1px solid #fde68a !important;
+    border-radius: 20px !important;
+    padding: 0.3rem 0.65rem;
+    font-weight: 600;
+}
+
+.badge.bg-danger-light {
+    background: #fee2e2 !important;
+    color: #b91c1c !important;
+    border: 1px solid #fecaca !important;
+    border-radius: 20px !important;
+    padding: 0.3rem 0.65rem;
+    font-weight: 600;
+}
+
+.badge.bg-success-light {
+    background: #dcfce7 !important;
+    color: #15803d !important;
+    border: 1px solid #bbf7d0 !important;
+    border-radius: 20px !important;
+    padding: 0.3rem 0.65rem;
+    font-weight: 600;
+}
+
+.badge.bg-secondary-light {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 20px !important;
+    padding: 0.3rem 0.65rem;
+    font-weight: 600;
+}
+
+/* Table Button */
+.o_table_btn {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.3rem 0.8rem;
+    border-radius: 12px;
+    background: #f0fdf4 !important;
+    color: #15803d !important;
+    border: 1px solid #bbf7d0 !important;
+    transition: all 0.2s ease;
+}
+
+.o_table_btn:hover {
+    background: #15803d !important;
+    color: #ffffff !important;
+    border-color: #15803d !important;
+    box-shadow: 0 4px 10px rgba(21, 128, 61, 0.2) !important;
+    transform: translateY(-1px);
+}
+
+/* Loading Spinner */
+.o_bike_lease_dashboard .spinner-border {
+    width: 3rem;
+    height: 3rem;
+    border-width: 0.25em;
+    color: #0284c7 !important;
+}

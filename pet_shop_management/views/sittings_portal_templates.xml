@@ -6,12 +6,12 @@
               inherit_id="portal.portal_breadcrumbs" priority="20">
         <xpath expr="//ol[hasclass('o_portal_submenu')]" position="inside">
             <li t-if="page_name == 'sittings'" class="breadcrumb-item active">
-                Pet Sittings and Schedules
+                Pet Sitting Schedules
             </li>
         </xpath>
     </template>
 
-    <template id="portal_my_sittings" name="My Schedules">
+    <template id="portal_my_sittings" name="Pet Sitting Schedules">
         <t t-call="portal.portal_layout" breadcrumbs_searchbar="True">
             <t t-call="portal.portal_searchbar" breadcrumbs_searchbar="True"/>
             <div t-if="not sittings" class="alert alert-info py-3" role="alert">
@@ -31,14 +31,23 @@
                     <t t-foreach="sittings" t-as="sit">
                         <tr class="align-middle">
                             <td class="fw-semibold">
-                                <span t-if="sit.number_id" t-field="sit.number_id.name"/>
+                                <a t-if="sit.number_id" t-att-href="sit.number_id.get_portal_url()">
+                                    <span t-out="sit.number_id.name"/>
+                                </a>
                                 <span t-else="" class="text-muted">-</span>
                             </td>
                             <td>
                                 <t t-foreach="sit.pet_info_ids" t-as="p">
-                                    <span class="badge bg-secondary text-white me-1" t-field="p.pet_num"/>
-                                    <span t-if="p.name" class="me-2 text-dark" t-out="p.name"/>
+                                    <a t-if="p.num" t-attf-href="/my/pets/#{p.num.id}" class="text-decoration-none">
+                                        <span class="badge bg-primary text-white me-1" t-out="p.pet_num"/>
+                                        <span t-if="p.name" class="me-2 text-dark fw-medium" t-out="p.name"/>
+                                    </a>
+                                    <t t-else="">
+                                        <span class="badge bg-secondary text-white me-1" t-out="p.pet_num"/>
+                                        <span t-if="p.name" class="me-2 text-dark" t-out="p.name"/>
+                                    </t>
                                 </t>
+                                <span t-if="not sit.pet_info_ids" class="text-muted">-</span>
                             </td>
                             <td class='d-none d-md-table-cell'>
                                 <t t-foreach="sit.service_ids" t-as="s">

@@ -1,0 +1,1692 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <!-- Server Actions for Bikes -->
+  <record id="action_bike_set_available" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Set Available</field>
+    <field name="model_id" ref="fleet.model_fleet_vehicle"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    # Check Fleet Vehicle Log Services (fleet.vehicle.log.services)
+    if 'fleet.vehicle.log.services' in env:
+        running_services = env['fleet.vehicle.log.services'].search([
+            ('vehicle_id', '=', rec.id),
+            ('state', 'in', ['new', 'running'])
+        ])
+        if running_services:
+            srv_names = ", ".join(running_services.mapped('description') or running_services.mapped('name') or ['Vehicle Service'])
+            raise UserError(f"Cannot set bike '{rec.display_name}' to Available because there are active vehicle services in progress: {srv_names}. Please complete or cancel all running vehicle services first.")
+
+    st = env.company.x_studio_default_bike_state_id or env.ref('bike_lease_saas.vehicle_state_available', raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', 'Available')], limit=1)
+    rec.write({'state_id': st.id if st else False})
+]]></field>
+  </record>
+
+  <record id="action_bike_send_maintenance" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Send to Maintenance</field>
+    <field name="model_id" ref="fleet.model_fleet_vehicle"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    st = env.ref('bike_lease_saas.vehicle_state_maintenance', raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', 'Maintenance')], limit=1)
+    rec.write({'state_id': st.id if st else False})
+    </field>
+  </record>
+
+  <record id="action_bike_retire" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Retire Bike</field>
+    <field name="model_id" ref="fleet.model_fleet_vehicle"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    st = env.ref('bike_lease_saas.vehicle_state_retired', raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', 'Retired')], limit=1)
+    rec.write({'state_id': st.id if st else False})
+    </field>
+  </record>
+
+  <!-- Automated Sequence Generation for Lease Application -->
+  <record id="server_action_seq_lease_app" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Generate Lease Application Sequence</field>
+    <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    if not rec.x_name or rec.x_name in ('New', 'new', 'NEW'):
+        seq = env['ir.sequence'].next_by_code('x_lease_application') or 'New'
+        rec.write({'x_name': seq})
+    </field>
+  </record>
+
+  <record id="automation_seq_lease_app" model="base.automation">
+    <field name="name">Automated Sequence Generation: Lease Application</field>
+    <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
+    <field name="trigger">on_create</field>
+    <field name="action_server_ids" eval="[(4, ref('server_action_seq_lease_app'))]"/>
+  </record>
+
+  <!-- Automated Sequence Generation for Lease Contract -->
+  <record id="server_action_seq_lease_cnt" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Generate Lease Contract Sequence</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    if not rec.x_name or rec.x_name in ('New', 'new', 'NEW'):
+        seq = env['ir.sequence'].next_by_code('x_lease_contract') or 'New'
+        rec.write({'x_name': seq})
+    </field>
+  </record>
+
+  <record id="automation_seq_lease_cnt" model="base.automation">
+    <field name="name">Automated Sequence Generation: Lease Contract</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="trigger">on_create</field>
+    <field name="action_server_ids" eval="[(4, ref('server_action_seq_lease_cnt'))]"/>
+  </record>
+
+  <!-- Server Actions for Lease Applications -->
+  <record id="action_app_submit" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Submit Application</field>
+    <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    if rec.x_studio_bike and rec.x_studio_bike.state_id and rec.x_studio_bike.state_id.name != 'Available':
+        raise UserError("The selected bike '%s' is not available for leasing (Current Status: %s). Please select an available bike." % (rec.x_studio_bike.display_name or '', rec.x_studio_bike.state_id.name or ''))
+    rec.write({
+        'x_studio_selection_1': 'Submitted',
+        'x_studio_date': datetime.date.today(),
+    })
+    </field>
+  </record>
+
+  <record id="action_app_approve" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Approve Application</field>
+    <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    state_avail = env.company.x_studio_default_bike_state_id or env.ref('bike_lease_saas.vehicle_state_available', raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', 'Available')], limit=1)
+    state_res = env.ref('bike_lease_saas.vehicle_state_reserved', raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', 'Reserved')], limit=1)
+    if not rec.x_studio_bike and rec.x_studio_bike_model:
+        domain = [('model_id', '=', rec.x_studio_bike_model.id)]
+        if state_avail:
+            domain.append(('state_id', '=', state_avail.id))
+        else:
+            domain.append(('state_id.name', '=', 'Available'))
+        avail_bike = env['fleet.vehicle'].search(domain, limit=1)
+        if avail_bike:
+            rec.write({'x_studio_bike': avail_bike.id})
+    if not rec.x_studio_bike:
+        raise UserError("No available bike found for model '%s'. Please make a bike available before approving." % (rec.x_studio_bike_model.display_name if rec.x_studio_bike_model else 'N/A'))
+    if rec.x_studio_bike.vehicle_type != 'bike':
+        raise UserError("The selected vehicle '%s' is not a bike. Only bike vehicles can be leased." % (rec.x_studio_bike.display_name or ''))
+    if rec.x_studio_bike.state_id and rec.x_studio_bike.state_id.name != 'Available':
+        raise UserError("The selected bike '%s' is not available for leasing (Current Status: %s). Please select an available bike." % (rec.x_studio_bike.display_name or '', rec.x_studio_bike.state_id.name or ''))
+    today = datetime.date.today()
+    rec.write({
+        'x_studio_selection_1': 'Approved',
+        'x_studio_date': today,
+    })
+    if rec.x_studio_bike:
+        rec.x_studio_bike.write({'state_id': state_res.id if state_res else False})
+    existing = rec.x_studio_contract_id or env['x_lease_contract'].search([('x_studio_application_id', '=', rec.id)], limit=1)
+    if not existing:
+        contract = env['x_lease_contract'].create({
+            'x_studio_partner_id': rec.x_studio_partner_id.id if rec.x_studio_partner_id else False,
+            'x_studio_bike_model': rec.x_studio_bike_model.id if rec.x_studio_bike_model else False,
+            'x_studio_bike': rec.x_studio_bike.id if rec.x_studio_bike else False,
+            'x_studio_lease_plan': rec.x_studio_lease_plan.id if rec.x_studio_lease_plan else False,
+            'x_studio_date': rec.x_studio_lease_start_date or today,
+            'x_studio_selection_1': 'Draft',
+            'x_studio_application_id': rec.id,
+        })
+        rec.write({'x_studio_contract_id': contract.id})
+    else:
+        rec.write({'x_studio_contract_id': existing.id})
+    # Send approval email to customer
+    template = env.ref('bike_lease_saas.mail_template_lease_app_approved', raise_if_not_found=False)
+    if template:
+        template.send_mail(rec.id, force_send=True)
+    </field>
+  </record>
+
+  <record id="action_app_reject" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Reject Application</field>
+    <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    rec.write({'x_studio_selection_1': 'Rejected'})
+    </field>
+  </record>
+
+  <record id="action_confirm_reject_app" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Confirm Rejection</field>
+    <field name="model_id" ref="model_lease_app_reject_wizard"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    if rec.x_studio_application_id:
+        app = rec.x_studio_application_id
+        app.write({
+            'x_studio_selection_1': 'Rejected',
+            'x_studio_rejection_reason_ids': [(6, 0, rec.x_studio_rejection_reason_ids.ids)],
+        })
+        template = env.ref('bike_lease_saas.mail_template_lease_app_rejected', raise_if_not_found=False)
+        if template:
+            template.send_mail(app.id, force_send=True)
+    </field>
+  </record>
+
+  <record id="action_app_cancel" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Cancel Application</field>
+    <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    rec.write({'x_studio_selection_1': 'Cancelled'})
+    </field>
+  </record>
+
+  <record id="action_app_reset_draft" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Reset to Draft</field>
+    <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    rec.write({
+        'x_studio_selection_1': 'Draft',
+        'x_studio_reason': False,
+        'x_studio_rejection_reason_ids': [(5, 0, 0)],
+    })
+    </field>
+  </record>
+
+  <record id="action_reset_bike_on_model_change" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Reset Bike on Model Change</field>
+    <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    if rec.x_studio_bike and rec.x_studio_bike.model_id != rec.x_studio_bike_model:
+        rec.update({'x_studio_bike': False})
+    </field>
+  </record>
+
+  <record id="rule_reset_bike_on_model_change" model="base.automation" context="{'studio': True}">
+    <field name="name">Reset Bike on Model Change</field>
+    <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
+    <field name="trigger">on_create_or_write</field>
+    <field name="trigger_field_ids" eval="[(4, ref('new_many2one_lease_app_bike_model'))]"/>
+    <field name="action_server_ids" eval="[(4, ref('action_reset_bike_on_model_change'))]"/>
+  </record>
+  <record id="action_reset_contract_bike_on_model_change" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Reset Contract Bike on Model Change</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    if rec.x_studio_bike and rec.x_studio_bike.model_id != rec.x_studio_bike_model:
+        rec.update({'x_studio_bike': False})
+    </field>
+  </record>
+
+  <record id="rule_reset_contract_bike_on_model_change" model="base.automation" context="{'studio': True}">
+    <field name="name">Reset Contract Bike on Model Change</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="trigger">on_create_or_write</field>
+    <field name="trigger_field_ids" eval="[(4, ref('new_many2one_lease_contract_bike_model'))]"/>
+    <field name="action_server_ids" eval="[(4, ref('action_reset_contract_bike_on_model_change'))]"/>
+  </record>
+  <!-- Server Actions for Lease Contracts -->
+  <record id="action_cnt_activate" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Activate Contract</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    inv = rec.x_studio_deposit_invoice_id
+    if not inv and rec.x_studio_lease_plan:
+        plan = rec.x_studio_lease_plan
+        amt = plan.x_studio_security_deposit or 0.0
+        if amt <= 0:
+            amt = plan.x_studio_value or 0.0
+        if amt > 0:
+            inv = env['account.move'].create({
+                'move_type': 'out_invoice',
+                'partner_id': rec.x_studio_partner_id.id if rec.x_studio_partner_id else False,
+                'invoice_date': datetime.date.today(),
+                'invoice_line_ids': [(0, 0, {
+                    'name': f"Security Deposit - Contract {rec.x_name}",
+                    'quantity': 1,
+                    'price_unit': amt,
+                })],
+            })
+            rec.write({'x_studio_deposit_invoice_id': inv.id})
+            try:
+                inv.action_post()
+            except Exception:
+                pass
+    if inv and inv.state == 'draft':
+        try:
+            inv.action_post()
+        except Exception:
+            pass
+        
+    plan = rec.x_studio_lease_plan
+    start_date = rec.x_studio_date or datetime.date.today()
+    
+    if plan:
+        duration = plan.x_studio_lease_duration or 1
+        unit = plan.x_studio_duration_unit or 'Months'
+        if unit == 'Days':
+            end_date = start_date + datetime.timedelta(days=duration)
+        elif unit == 'Weeks':
+            end_date = start_date + datetime.timedelta(days=7 * duration)
+        elif unit == 'Years':
+            end_date = start_date + dateutil.relativedelta.relativedelta(years=duration)
+        else:
+            end_date = start_date + dateutil.relativedelta.relativedelta(months=duration)
+    else:
+        end_date = start_date + dateutil.relativedelta.relativedelta(months=1)
+
+    rec.write({
+        'x_studio_selection_1': 'Active',
+        'x_studio_end_date': end_date,
+    })
+    
+    if rec.x_studio_bike:
+        st = env.ref('bike_lease_saas.vehicle_state_leased', raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', 'Leased')], limit=1)
+        rec.x_studio_bike.write({'state_id': st.id if st else False})
+        
+    if plan and not rec.x_studio_installment_ids:
+        freq = plan.x_studio_payment_frequency or 'Monthly'
+        current_date = start_date
+        idx = 1
+        bike = rec.x_studio_bike
+        daily_charge = (bike.x_studio_additional_daily_charge or 0.0) if (bike and bike.x_studio_has_additional_charge) else 0.0
+        while current_date < end_date:
+            if freq == 'Daily':
+                next_date = current_date + datetime.timedelta(days=1)
+            elif freq == 'Weekly':
+                next_date = current_date + datetime.timedelta(days=7)
+            elif freq == 'Quarterly':
+                next_date = current_date + dateutil.relativedelta.relativedelta(months=3)
+            elif freq == 'Yearly':
+                next_date = current_date + dateutil.relativedelta.relativedelta(years=1)
+            else:
+                next_date = current_date + dateutil.relativedelta.relativedelta(months=1)
+            
+            period_end = min(next_date, end_date)
+            days_in_period = max((period_end - current_date).days, 1)
+            base_fee = plan.x_studio_value or 0.0
+            add_charge = daily_charge * days_in_period
+
+            env['x_lease_installment'].create({
+                'x_name': f"Installment #{idx}",
+                'x_studio_contract_id': rec.id,
+                'x_studio_date': current_date,
+                'x_studio_amount': base_fee,
+                'x_studio_additional_daily_charge': add_charge,
+                'x_studio_status': 'Draft',
+                'x_studio_currency_id': plan.x_studio_currency_id.id if plan.x_studio_currency_id else False,
+            })
+            idx += 1
+            current_date = next_date
+]]></field>
+  </record>
+
+  <record id="action_open_return_wizard" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Open Return &amp; Inspect Wizard</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    wizard = env['x_bike_return_wizard'].create({
+        'x_studio_contract_id': rec.id,
+        'x_studio_bike_returned': True,
+        'x_studio_service_needed': rec.x_studio_service_needed or False,
+        'x_studio_repair_charge': rec.x_studio_repair_charge or 0.0,
+        'x_studio_currency_id': rec.x_studio_currency_id.id if rec.x_studio_currency_id else False,
+        'x_studio_issue_ids': [(6, 0, rec.x_studio_issue_ids.ids)],
+    })
+    
+    action = {
+        'name': 'Vehicle Return & Inspection',
+        'type': 'ir.actions.act_window',
+        'res_model': 'x_bike_return_wizard',
+        'res_id': wizard.id,
+        'view_mode': 'form',
+        'target': 'new',
+    }
+]]></field>
+  </record>
+
+  <record id="action_confirm_return_wizard" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Confirm Return &amp; Settlement</field>
+    <field name="model_id" ref="model_bike_return_wizard"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for wiz in records:
+    rec = wiz.x_studio_contract_id
+    if not rec:
+        continue
+        
+    dep = rec.x_studio_lease_plan.x_studio_security_deposit if rec.x_studio_lease_plan else 0.0
+    need_service = wiz.x_studio_service_needed
+    repair = (wiz.x_studio_repair_charge or 0.0) if need_service else 0.0
+    refund_net = dep - repair
+    
+    created_move = False
+    if refund_net > 0:
+        created_move = env['account.move'].create({
+            'move_type': 'out_refund',
+            'partner_id': rec.x_studio_partner_id.id if rec.x_studio_partner_id else False,
+            'invoice_date': datetime.date.today(),
+            'invoice_line_ids': [(0, 0, {
+                'name': f"Security Deposit Refund (after ${repair:.2f} repair deduction) - Contract {rec.x_name}",
+                'quantity': 1,
+                'price_unit': refund_net,
+            })],
+        })
+    elif refund_net < 0:
+        extra_due = abs(refund_net)
+        created_move = env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': rec.x_studio_partner_id.id if rec.x_studio_partner_id else False,
+            'invoice_date': datetime.date.today(),
+            'invoice_line_ids': [(0, 0, {
+                'name': f"Excess Bike Repair / Service Fees (Deposit ${dep:.2f} absorbed) - Contract {rec.x_name}",
+                'quantity': 1,
+                'price_unit': extra_due,
+            })],
+        })
+        
+    vals = {
+        'x_studio_selection_1': 'Completed',
+        'x_studio_bike_returned': True,
+        'x_studio_service_needed': need_service,
+        'x_studio_repair_charge': repair,
+        'x_studio_issue_ids': [(6, 0, wiz.x_studio_issue_ids.ids)] if need_service else [(5, 0, 0)],
+    }
+    if created_move:
+        vals['x_studio_return_invoice_id'] = created_move.id
+    rec.write(vals)
+    
+    if rec.x_studio_bike:
+        target_ref = 'bike_lease_saas.vehicle_state_maintenance' if need_service else 'bike_lease_saas.vehicle_state_available'
+        target_name = 'Maintenance' if need_service else 'Available'
+        st = False
+        if not need_service and env.company.x_studio_default_bike_state_id:
+            st = env.company.x_studio_default_bike_state_id
+        if not st:
+            st = env.ref(target_ref, raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', target_name)], limit=1)
+        rec.x_studio_bike.write({'state_id': st.id if st else False})
+        
+        if need_service:
+            issues = wiz.x_studio_issue_ids
+            issue_names = ", ".join(issues.mapped('x_name')) if issues else "Inspection Service Needed"
+            req_desc = f"Contract: {rec.x_name}\nCustomer: {rec.x_studio_partner_id.name if rec.x_studio_partner_id else 'N/A'}\nIssues Found: {issue_names}\nEstimated Repair Charge: ${repair:.2f}"
+            st_type = env.ref('bike_lease_saas.service_type_repair_maintenance', raise_if_not_found=False) or env['fleet.service.type'].search([('name', '=', 'Repair / Maintenance')], limit=1) or env['fleet.service.type'].search([('name', 'ilike', 'Repair')], limit=1) or env['fleet.service.type'].search([('category', '=', 'service')], limit=1) or env['fleet.service.type'].search([], limit=1)
+            if not st_type:
+                st_type = env['fleet.service.type'].create({'name': 'Repair / Maintenance', 'category': 'service'})
+            env['fleet.vehicle.log.services'].create({
+                'vehicle_id': rec.x_studio_bike.id,
+                'service_type_id': st_type.id,
+                'description': f"Return Maintenance: {issue_names}\n{req_desc}",
+                'amount': repair,
+                'state': 'running',
+            })
+        
+    # Send vehicle return & deposit settlement email to customer
+    template = env.ref('bike_lease_saas.mail_template_vehicle_return_settlement', raise_if_not_found=False)
+    if template:
+        template.send_mail(rec.id, force_send=True)
+        
+    if created_move:
+        action = {
+            'type': 'ir.actions.act_window',
+            'name': 'Return Settlement Document',
+            'res_model': 'account.move',
+            'res_id': created_move.id,
+            'view_mode': 'form',
+            'target': 'current',
+        }
+]]></field>
+  </record>
+
+  <record id="action_cnt_complete" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Complete Contract</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    if not rec.x_studio_all_invoices_paid:
+        raise UserError("All contract installments and deposit invoices must be fully paid before completing the contract.")
+    rec.write({'x_studio_selection_1': 'Completed'})
+    try:
+        rec.message_post(body="Lease contract completed. Vehicle is pending return inspection.")
+    except Exception:
+        pass
+]]></field>
+  </record>
+
+  <record id="action_cnt_renew" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Renew Contract</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    today = datetime.date.today()
+    app = env['x_lease_application'].create({
+        'x_studio_partner_id': rec.x_studio_partner_id.id if rec.x_studio_partner_id else False,
+        'x_studio_bike_model': rec.x_studio_bike_model.id if rec.x_studio_bike_model else False,
+        'x_studio_bike': rec.x_studio_bike.id if rec.x_studio_bike else False,
+        'x_studio_lease_plan': rec.x_studio_lease_plan.id if rec.x_studio_lease_plan else False,
+        'x_studio_date': today,
+        'x_studio_lease_start_date': today,
+        'x_studio_selection_1': 'Draft',
+    })
+    
+    try:
+        rec.message_post(body=f"Renewal Lease Application created: {app.x_name or 'Draft Application'}")
+    except Exception:
+        pass
+    
+    action = {
+        'type': 'ir.actions.act_window',
+        'name': 'Renewal Lease Application',
+        'res_model': 'x_lease_application',
+        'res_id': app.id,
+        'view_mode': 'form',
+        'target': 'current',
+    }
+]]></field>
+  </record>
+
+  <record id="action_cnt_terminate" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Terminate Contract</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    today = datetime.date.today()
+
+    # 1. Identify all past unpaid installments (due on or before today and not paid)
+    past_unpaid_installments = rec.x_studio_installment_ids.filtered(
+        lambda i: i.x_studio_date <= today and i.x_studio_status != 'Paid'
+    )
+
+    # 2. Identify all future unpaid installments (due after today and not paid)
+    future_unpaid_installments = rec.x_studio_installment_ids.filtered(
+        lambda i: i.x_studio_date > today and i.x_studio_status != 'Paid'
+    )
+
+    # Collect any existing open/draft invoices from past unpaid installments or deposit
+    old_unpaid_invoices = past_unpaid_installments.mapped('x_studio_invoice_id').filtered(
+        lambda inv: inv and inv.state != 'cancel' and inv.payment_state not in ('paid', 'in_payment')
+    )
+    if rec.x_studio_deposit_invoice_id and rec.x_studio_deposit_invoice_id.state != 'cancel' and rec.x_studio_deposit_invoice_id.payment_state not in ('paid', 'in_payment'):
+        old_unpaid_invoices |= rec.x_studio_deposit_invoice_id
+
+    # Add any open/draft invoice linked to future installments so we can cancel old draft invoices
+    for f_inst in future_unpaid_installments:
+        if f_inst.x_studio_invoice_id and f_inst.x_studio_invoice_id.state != 'cancel' and f_inst.x_studio_invoice_id.payment_state not in ('paid', 'in_payment'):
+            old_unpaid_invoices |= f_inst.x_studio_invoice_id
+
+    # Clean up and unlink all future unpaid installments
+    future_unpaid_installments.unlink()
+
+    # 3. Check if there are past unpaid dues
+    has_unpaid_past = bool(past_unpaid_installments or old_unpaid_invoices)
+
+    created_move = False
+    if has_unpaid_past:
+        invoice_lines = []
+
+        # Add line for each past unpaid installment
+        for inst in past_unpaid_installments:
+            bike = rec.x_studio_bike
+            plan = rec.x_studio_lease_plan
+            base_rate = plan.x_studio_value if plan and plan.x_studio_value else 0.0
+            daily_charge = (bike.x_studio_additional_daily_charge or 0.0) if (bike and bike.x_studio_has_additional_charge) else 0.0
+
+            start_dt = inst.x_studio_date or rec.x_studio_date or today
+            freq = plan.x_studio_payment_frequency if plan else 'Monthly'
+            if freq == 'Daily':
+                next_dt = start_dt + datetime.timedelta(days=1)
+            elif freq == 'Weekly':
+                next_dt = start_dt + datetime.timedelta(days=7)
+            elif freq == 'Quarterly':
+                next_dt = start_dt + dateutil.relativedelta.relativedelta(months=3)
+            elif freq == 'Yearly':
+                next_dt = start_dt + dateutil.relativedelta.relativedelta(years=1)
+            else:
+                next_dt = start_dt + dateutil.relativedelta.relativedelta(months=1)
+
+            end_dt = rec.x_studio_end_date or next_dt
+            period_end = min(next_dt, end_dt) if end_dt > start_dt else next_dt
+            period_days = max((period_end - start_dt).days, 1)
+
+            if daily_charge > 0:
+                invoice_lines.append((0, 0, {
+                    'name': f"Lease Installment (Termination Settlement) - {rec.x_name} ({inst.x_name})",
+                    'quantity': 1,
+                    'price_unit': base_rate,
+                }))
+                bike_name = bike.display_name or bike.name if bike else 'Vehicle'
+                invoice_lines.append((0, 0, {
+                    'name': f"Additional Daily Surcharge (${daily_charge:.2f}/day x {period_days} days) - {bike_name}",
+                    'quantity': period_days,
+                    'price_unit': daily_charge,
+                }))
+            else:
+                invoice_lines.append((0, 0, {
+                    'name': f"Lease Installment (Termination Settlement) - {rec.x_name} ({inst.x_name})",
+                    'quantity': 1,
+                    'price_unit': inst.x_studio_amount or base_rate,
+                }))
+
+            late_fee = inst.x_studio_late_fee_amount or 0.0
+            if late_fee > 0:
+                invoice_lines.append((0, 0, {
+                    'name': f"Late Payment Penalty Fee - {rec.x_name} ({inst.x_name})",
+                    'quantity': 1,
+                    'price_unit': late_fee,
+                }))
+
+        # If deposit invoice was unpaid and not linked to installments, add deposit line
+        if rec.x_studio_deposit_invoice_id and rec.x_studio_deposit_invoice_id in old_unpaid_invoices:
+            deposit_inst_invoices = past_unpaid_installments.mapped('x_studio_invoice_id')
+            if rec.x_studio_deposit_invoice_id not in deposit_inst_invoices:
+                for line in rec.x_studio_deposit_invoice_id.invoice_line_ids:
+                    invoice_lines.append((0, 0, {
+                        'name': line.name or f"Security Deposit Arrears - {rec.x_name}",
+                        'quantity': line.quantity or 1,
+                        'price_unit': line.price_unit,
+                    }))
+
+        if invoice_lines:
+            created_move = env['account.move'].create({
+                'move_type': 'out_invoice',
+                'partner_id': rec.x_studio_partner_id.id if rec.x_studio_partner_id else False,
+                'invoice_date': today,
+                'invoice_line_ids': invoice_lines,
+            })
+            try:
+                created_move.action_post()
+            except Exception:
+                pass
+
+            # Link past unpaid installments to the new termination invoice
+            for inst in past_unpaid_installments:
+                inst.write({
+                    'x_studio_invoice_id': created_move.id,
+                    'x_studio_status': 'Invoiced',
+                })
+
+            if rec.x_studio_deposit_invoice_id in old_unpaid_invoices:
+                rec.write({'x_studio_deposit_invoice_id': created_move.id})
+
+            # Cancel old open/draft invoices that were replaced by created_move
+            for old_inv in old_unpaid_invoices:
+                if old_inv != created_move:
+                    try:
+                        if old_inv.state == 'posted':
+                            old_inv.button_draft()
+                        old_inv.button_cancel()
+                    except Exception:
+                        old_inv.write({'state': 'cancel'})
+
+    # Double check no remaining unpaid future installments exist
+    rem_future = rec.x_studio_installment_ids.filtered(lambda i: i.x_studio_date > today and i.x_studio_status != 'Paid')
+    if rem_future:
+        rem_future.unlink()
+
+    target_move = created_move or (old_unpaid_invoices.filtered(lambda inv: inv.state != 'cancel' and inv.payment_state not in ('paid', 'in_payment'))[:1])
+
+    if target_move and target_move.payment_state not in ('paid', 'in_payment'):
+        rec.write({'x_studio_pending_termination': True})
+        msg = f"Early termination requested. Final termination invoice ({target_move.name or 'Invoice'}) created and opened for dues up to today. Contract will transition to Terminated once invoice is paid."
+        try:
+            rec.message_post(body=msg)
+        except Exception:
+            pass
+        action = {
+            'type': 'ir.actions.act_window',
+            'name': 'Termination Invoice',
+            'res_model': 'account.move',
+            'res_id': target_move.id,
+            'view_mode': 'form',
+            'target': 'current',
+        }
+    else:
+        rec.write({'x_studio_selection_1': 'Terminated', 'x_studio_pending_termination': False})
+        msg = "Lease contract terminated early. All dues up to today are settled. Vehicle pending return inspection."
+        try:
+            rec.message_post(body=msg)
+        except Exception:
+            pass
+]]></field>
+  </record>
+
+  <record id="action_cnt_cancel" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Cancel Contract</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    rec.write({'x_studio_selection_1': 'Cancelled'})
+    if rec.x_studio_bike:
+        st = env.company.x_studio_default_bike_state_id or env.ref('bike_lease_saas.vehicle_state_available', raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', 'Available')], limit=1)
+        rec.x_studio_bike.write({'state_id': st.id if st else False})
+    </field>
+  </record>
+
+  <record id="action_cnt_reset_draft" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Reset to Draft</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    rec.write({'x_studio_selection_1': 'Draft'})
+    if rec.x_studio_bike:
+        st = env.ref('bike_lease_saas.vehicle_state_reserved', raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', 'Reserved')], limit=1)
+        rec.x_studio_bike.write({'state_id': st.id if st else False})
+    </field>
+  </record>
+
+  <record id="action_cnt_open_application" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Open Related Application</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    if rec.x_studio_application_id:
+        action = {
+            'type': 'ir.actions.act_window',
+            'res_model': 'x_lease_application',
+            'res_id': rec.x_studio_application_id.id,
+            'view_mode': 'form',
+            'target': 'current',
+        }
+    </field>
+  </record>
+
+  <record id="action_cnt_open_bike" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Open Related Bike</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="state">code</field>
+    <field name="code">
+for rec in records:
+    if rec.x_studio_bike:
+        action = {
+            'type': 'ir.actions.act_window',
+            'res_model': 'fleet.vehicle',
+            'res_id': rec.x_studio_bike.id,
+            'view_mode': 'form',
+            'target': 'current',
+        }
+    </field>
+  </record>
+
+  <!-- Auto-calculate End Date and Installment Schedule -->
+  <record id="action_calc_end_date_and_schedule" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Calculate End Date &amp; Installment Schedule</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    if rec.x_studio_date and rec.x_studio_lease_plan:
+        plan = rec.x_studio_lease_plan
+        start_date = rec.x_studio_date
+        duration = plan.x_studio_lease_duration or 1
+        unit = plan.x_studio_duration_unit or 'Months'
+        
+        # Calculate End Date
+        if unit == 'Days':
+            end_date = start_date + datetime.timedelta(days=duration)
+        elif unit == 'Weeks':
+            end_date = start_date + datetime.timedelta(days=7 * duration)
+        elif unit == 'Years':
+            end_date = start_date + dateutil.relativedelta.relativedelta(years=duration)
+        else:  # Months
+            end_date = start_date + dateutil.relativedelta.relativedelta(months=duration)
+            
+        rec.write({'x_studio_end_date': end_date})
+        
+        # Generate Installment Schedule ONLY if contract is Active and Security Deposit is paid
+        inv = rec.x_studio_deposit_invoice_id
+        is_paid = bool(inv and inv.payment_state in ('paid', 'in_payment'))
+        if rec.x_studio_selection_1 == 'Active' and is_paid:
+            if not rec.x_studio_installment_ids or any(i.x_studio_status == 'Draft' for i in rec.x_studio_installment_ids):
+                rec.x_studio_installment_ids.filtered(lambda i: i.x_studio_status == 'Draft').unlink()
+                
+                freq = plan.x_studio_payment_frequency or 'Monthly'
+                current_date = start_date
+                idx = 1
+                bike = rec.x_studio_bike
+                daily_charge = (bike.x_studio_additional_daily_charge or 0.0) if (bike and bike.x_studio_has_additional_charge) else 0.0
+                
+                while current_date < end_date:
+                    if freq == 'Daily':
+                        next_date = current_date + datetime.timedelta(days=1)
+                    elif freq == 'Weekly':
+                        next_date = current_date + datetime.timedelta(days=7)
+                    elif freq == 'Quarterly':
+                        next_date = current_date + dateutil.relativedelta.relativedelta(months=3)
+                    elif freq == 'Yearly':
+                        next_date = current_date + dateutil.relativedelta.relativedelta(years=1)
+                    else:  # Monthly
+                        next_date = current_date + dateutil.relativedelta.relativedelta(months=1)
+                    
+                    period_end = min(next_date, end_date)
+                    days_in_period = max((period_end - current_date).days, 1)
+                    base_fee = plan.x_studio_value or 0.0
+                    add_charge = daily_charge * days_in_period
+
+                    env['x_lease_installment'].create({
+                        'x_name': f"Installment #{idx}",
+                        'x_studio_contract_id': rec.id,
+                        'x_studio_date': current_date,
+                        'x_studio_amount': base_fee,
+                        'x_studio_additional_daily_charge': add_charge,
+                        'x_studio_status': 'Draft',
+                        'x_studio_currency_id': plan.x_studio_currency_id.id if plan.x_studio_currency_id else False,
+                    })
+                    idx += 1
+                    current_date = next_date
+]]></field>
+  </record>
+
+  <!-- Base Automation rule to trigger End Date & Schedule Calculation on Create/Write -->
+  <record id="rule_calc_contract_end_date" model="base.automation" context="{'studio': True}">
+    <field name="name">Auto Calculate Contract End Date &amp; Schedule</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="trigger">on_create_or_write</field>
+    <field name="trigger_field_ids" eval="[(4, ref('new_many2one_lease_c_d04e1ccf-df21-4097-84ff-2df537b7a940')), (4, ref('date_lease_contract_0095c1b4-cc8b-4017-bc58-ef934a97e560'))]"/>
+    <field name="action_server_ids" eval="[(4, ref('action_calc_end_date_and_schedule'))]"/>
+  </record>
+
+  <!-- Server Action: Create Customer Invoice for Contract / Installment -->
+  <record id="action_create_lease_invoice" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Pay Installment Amount</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    draft_installments = rec.x_studio_installment_ids.filtered(lambda i: i.x_studio_status == 'Draft')
+    if not draft_installments:
+        raise UserError("All installments for this lease contract have already been invoiced.")
+        
+    installments_to_invoice = draft_installments[:1]
+    created_move = False
+    if not installments_to_invoice and not rec.x_studio_installment_ids:
+        amount = rec.x_studio_lease_plan.x_studio_value if rec.x_studio_lease_plan else 0.0
+        created_move = env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': rec.x_studio_partner_id.id if rec.x_studio_partner_id else False,
+            'invoice_date': datetime.date.today(),
+            'invoice_line_ids': [(0, 0, {
+                'name': f"Lease Contract Payment - {rec.x_name}",
+                'quantity': 1,
+                'price_unit': amount,
+            })],
+        })
+    all_past_invoices = rec.x_studio_installment_ids.mapped('x_studio_invoice_id').filtered(
+        lambda inv: inv and inv.state != 'cancel' and inv.payment_state not in ('paid', 'in_payment')
+    )
+    if rec.x_studio_deposit_invoice_id and rec.x_studio_deposit_invoice_id.state != 'cancel' and rec.x_studio_deposit_invoice_id.payment_state not in ('paid', 'in_payment'):
+        all_past_invoices |= rec.x_studio_deposit_invoice_id
+
+    invoice_lines = []
+    for old_inv in all_past_invoices:
+        for line in old_inv.invoice_line_ids:
+            line_name = line.name or "Arrears Line"
+            if not line_name.startswith("Arrears:"):
+                line_name = f"Arrears: {line_name}"
+            invoice_lines.append((0, 0, {
+                'name': line_name,
+                'quantity': line.quantity or 1,
+                'price_unit': line.price_unit,
+            }))
+
+    for inst in installments_to_invoice:
+        bike = rec.x_studio_bike
+        plan = rec.x_studio_lease_plan
+        base_rate = plan.x_studio_value if plan and plan.x_studio_value else 0.0
+        daily_charge = (bike.x_studio_additional_daily_charge or 0.0) if (bike and bike.x_studio_has_additional_charge) else 0.0
+
+        start_dt = inst.x_studio_date or rec.x_studio_date or datetime.date.today()
+        freq = plan.x_studio_payment_frequency if plan else 'Monthly'
+        if freq == 'Daily':
+            next_dt = start_dt + datetime.timedelta(days=1)
+        elif freq == 'Weekly':
+            next_dt = start_dt + datetime.timedelta(days=7)
+        elif freq == 'Quarterly':
+            next_dt = start_dt + dateutil.relativedelta.relativedelta(months=3)
+        elif freq == 'Yearly':
+            next_dt = start_dt + dateutil.relativedelta.relativedelta(years=1)
+        else:
+            next_dt = start_dt + dateutil.relativedelta.relativedelta(months=1)
+
+        end_dt = rec.x_studio_end_date or next_dt
+        period_end = min(next_dt, end_dt) if end_dt > start_dt else next_dt
+        period_days = max((period_end - start_dt).days, 1)
+
+        if daily_charge > 0:
+            invoice_lines.append((0, 0, {
+                'name': f"Base Lease Fee - {rec.x_name} ({inst.x_name})",
+                'quantity': 1,
+                'price_unit': base_rate,
+            }))
+            bike_name = bike.display_name or bike.name if bike else 'Vehicle'
+            invoice_lines.append((0, 0, {
+                'name': f"Additional Daily Surcharge (${daily_charge:.2f}/day x {period_days} days) - {bike_name}",
+                'quantity': period_days,
+                'price_unit': daily_charge,
+            }))
+        else:
+            invoice_lines.append((0, 0, {
+                'name': f"Lease Installment - {rec.x_name} ({inst.x_name})",
+                'quantity': 1,
+                'price_unit': inst.x_studio_amount or base_rate,
+            }))
+
+        late_fee = inst.x_studio_late_fee_amount or 0.0
+        if late_fee > 0:
+            invoice_lines.append((0, 0, {
+                'name': f"Late Payment Penalty Fee - {rec.x_name} ({inst.x_name})",
+                'quantity': 1,
+                'price_unit': late_fee,
+            }))
+
+    created_move = env['account.move'].create({
+        'move_type': 'out_invoice',
+        'partner_id': rec.x_studio_partner_id.id if rec.x_studio_partner_id else False,
+        'invoice_date': datetime.date.today(),
+        'invoice_line_ids': invoice_lines,
+    })
+
+    for inst in installments_to_invoice:
+        inst.write({
+            'x_studio_invoice_id': created_move.id,
+            'x_studio_status': 'Invoiced',
+        })
+
+    for past_inst in rec.x_studio_installment_ids.filtered(lambda i: i.x_studio_invoice_id in all_past_invoices):
+        past_inst.write({'x_studio_invoice_id': created_move.id})
+
+    if rec.x_studio_deposit_invoice_id in all_past_invoices:
+        rec.write({'x_studio_deposit_invoice_id': created_move.id})
+
+    for old_inv in all_past_invoices:
+        try:
+            if old_inv.state == 'posted':
+                old_inv.button_draft()
+            old_inv.button_cancel()
+        except Exception:
+            old_inv.write({'state': 'cancel'})
+            
+    if created_move:
+        action = {
+            'type': 'ir.actions.act_window',
+            'name': 'Customer Invoice',
+            'res_model': 'account.move',
+            'res_id': created_move.id,
+            'view_mode': 'form',
+            'target': 'current',
+        }
+]]></field>
+  </record>
+
+  <!-- Server Action: Create / Open Security Deposit Invoice -->
+  <record id="action_pay_security_deposit" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Create Security Deposit Invoice</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    target_invoice = rec.x_studio_deposit_invoice_id
+    if not target_invoice and rec.x_studio_lease_plan:
+        plan = rec.x_studio_lease_plan
+        amt = plan.x_studio_security_deposit or 0.0
+        if amt <= 0:
+            amt = plan.x_studio_value or 0.0
+            
+        target_invoice = env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': rec.x_studio_partner_id.id if rec.x_studio_partner_id else False,
+            'invoice_date': datetime.date.today(),
+            'invoice_line_ids': [(0, 0, {
+                'name': f"Security Deposit - Contract {rec.x_name}",
+                'quantity': 1,
+                'price_unit': amt,
+            })],
+        })
+        rec.write({'x_studio_deposit_invoice_id': target_invoice.id})
+        
+    if target_invoice and target_invoice.payment_state in ('paid', 'in_payment'):
+        # If already paid, activate contract & create installment schedule
+        if rec.x_studio_selection_1 == 'Draft':
+            rec.write({
+                'x_studio_selection_1': 'Active',
+                'x_studio_deposit_paid': True,
+            })
+            if rec.x_studio_bike:
+                st = env.ref('bike_lease_saas.vehicle_state_leased', raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', 'Leased')], limit=1)
+                rec.x_studio_bike.write({'state_id': st.id if st else False})
+            plan = rec.x_studio_lease_plan
+            start_date = rec.x_studio_date or datetime.date.today()
+            if plan:
+                duration = plan.x_studio_lease_duration or 1
+                unit = plan.x_studio_duration_unit or 'Months'
+                if unit == 'Days':
+                    end_date = start_date + datetime.timedelta(days=duration)
+                elif unit == 'Weeks':
+                    end_date = start_date + datetime.timedelta(days=7 * duration)
+                elif unit == 'Years':
+                    end_date = start_date + dateutil.relativedelta.relativedelta(years=duration)
+                else:
+                    end_date = start_date + dateutil.relativedelta.relativedelta(months=duration)
+            else:
+                end_date = start_date + dateutil.relativedelta.relativedelta(months=1)
+            rec.write({'x_studio_end_date': end_date})
+            if plan and not rec.x_studio_installment_ids:
+                freq = plan.x_studio_payment_frequency or 'Monthly'
+                current_date = start_date
+                idx = 1
+                bike = rec.x_studio_bike
+                daily_charge = (bike.x_studio_additional_daily_charge or 0.0) if (bike and bike.x_studio_has_additional_charge) else 0.0
+                while current_date < end_date:
+                    if freq == 'Daily':
+                        next_date = current_date + datetime.timedelta(days=1)
+                    elif freq == 'Weekly':
+                        next_date = current_date + datetime.timedelta(days=7)
+                    elif freq == 'Quarterly':
+                        next_date = current_date + dateutil.relativedelta.relativedelta(months=3)
+                    elif freq == 'Yearly':
+                        next_date = current_date + dateutil.relativedelta.relativedelta(years=1)
+                    else:
+                        next_date = current_date + dateutil.relativedelta.relativedelta(months=1)
+                    period_days = max((next_date - current_date).days, 1)
+                    base_rate = plan.x_studio_value or 0.0
+                    add_charge = daily_charge * period_days
+                    env['x_lease_installment'].create({
+                        'x_studio_contract_id': rec.id,
+                        'x_name': f"Installment #{idx}",
+                        'x_studio_date': current_date,
+                        'x_studio_amount': base_rate,
+                        'x_studio_additional_daily_charge': add_charge,
+                        'x_studio_status': 'Draft',
+                    })
+                    idx += 1
+                    current_date = next_date
+
+    if target_invoice:
+        action = {
+            'type': 'ir.actions.act_window',
+            'name': 'Security Deposit Invoice',
+            'res_model': 'account.move',
+            'res_id': target_invoice.id,
+            'view_mode': 'form',
+            'target': 'current',
+        }
+]]></field>
+  </record>
+
+  <!-- Automated Action: Auto-Activate Contract when Security Deposit Invoice is Paid -->
+  <record id="action_on_deposit_invoice_paid" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Auto-Activate Contract on Deposit Invoice Paid</field>
+    <field name="model_id" ref="account.model_account_move"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for move in records:
+    if move.payment_state in ('paid', 'in_payment'):
+        contracts = env['x_lease_contract'].search([
+            ('x_studio_deposit_invoice_id', '=', move.id),
+            ('x_studio_selection_1', '=', 'Draft')
+        ])
+        for rec in contracts:
+            rec.write({
+                'x_studio_selection_1': 'Active',
+                'x_studio_deposit_paid': True,
+            })
+            if rec.x_studio_bike:
+                st = env.ref('bike_lease_saas.vehicle_state_leased', raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', 'Leased')], limit=1)
+                rec.x_studio_bike.write({'state_id': st.id if st else False})
+            plan = rec.x_studio_lease_plan
+            start_date = rec.x_studio_date or datetime.date.today()
+            if plan:
+                duration = plan.x_studio_lease_duration or 1
+                unit = plan.x_studio_duration_unit or 'Months'
+                if unit == 'Days':
+                    end_date = start_date + datetime.timedelta(days=duration)
+                elif unit == 'Weeks':
+                    end_date = start_date + datetime.timedelta(days=7 * duration)
+                elif unit == 'Years':
+                    end_date = start_date + dateutil.relativedelta.relativedelta(years=duration)
+                else:
+                    end_date = start_date + dateutil.relativedelta.relativedelta(months=duration)
+            else:
+                end_date = start_date + dateutil.relativedelta.relativedelta(months=1)
+            rec.write({'x_studio_end_date': end_date})
+            if plan and not rec.x_studio_installment_ids:
+                freq = plan.x_studio_payment_frequency or 'Monthly'
+                current_date = start_date
+                idx = 1
+                bike = rec.x_studio_bike
+                daily_charge = (bike.x_studio_additional_daily_charge or 0.0) if (bike and bike.x_studio_has_additional_charge) else 0.0
+                while current_date < end_date:
+                    if freq == 'Daily':
+                        next_date = current_date + datetime.timedelta(days=1)
+                    elif freq == 'Weekly':
+                        next_date = current_date + datetime.timedelta(days=7)
+                    elif freq == 'Quarterly':
+                        next_date = current_date + dateutil.relativedelta.relativedelta(months=3)
+                    elif freq == 'Yearly':
+                        next_date = current_date + dateutil.relativedelta.relativedelta(years=1)
+                    else:
+                        next_date = current_date + dateutil.relativedelta.relativedelta(months=1)
+                    period_days = max((next_date - current_date).days, 1)
+                    base_rate = plan.x_studio_value or 0.0
+                    add_charge = daily_charge * period_days
+                    env['x_lease_installment'].create({
+                        'x_studio_contract_id': rec.id,
+                        'x_name': f"Installment #{idx}",
+                        'x_studio_date': current_date,
+                        'x_studio_amount': base_rate,
+                        'x_studio_additional_daily_charge': add_charge,
+                        'x_studio_status': 'Draft',
+                    })
+                    idx += 1
+                    current_date = next_date
+]]></field>
+  </record>
+
+  <record id="rule_on_deposit_invoice_paid" model="base.automation" context="{'studio': True}">
+    <field name="name">Auto-Activate Contract on Deposit Invoice Paid</field>
+    <field name="model_id" ref="account.model_account_move"/>
+    <field name="trigger">on_create_or_write</field>
+    <field name="action_server_ids" eval="[(4, ref('action_on_deposit_invoice_paid'))]"/>
+  </record>
+
+  <!-- Server Action: Open Customer Invoices for Contract -->
+  <record id="action_cnt_open_invoices" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Open Invoices</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    invoices = rec.x_studio_installment_ids.mapped('x_studio_invoice_id')
+    if rec.x_studio_deposit_invoice_id:
+        invoices |= rec.x_studio_deposit_invoice_id
+    if rec.x_studio_return_invoice_id:
+        invoices |= rec.x_studio_return_invoice_id
+    action = {
+        'type': 'ir.actions.act_window',
+        'name': 'Customer Invoices',
+        'res_model': 'account.move',
+        'view_mode': 'list,form',
+        'domain': [('id', 'in', invoices.ids)],
+    }
+    if len(invoices) == 1:
+        action['res_id'] = invoices.id
+        action['view_mode'] = 'form'
+]]></field>
+  </record>
+
+  <!-- Server Action: Open Related Lease Contract from Invoice -->
+  <record id="action_invoice_open_lease_contract" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Open Lease Contract</field>
+    <field name="model_id" ref="account.model_account_move"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    contracts = env['x_lease_contract'].search(['|', ('x_studio_deposit_invoice_id', '=', rec.id), ('x_studio_return_invoice_id', '=', rec.id)])
+    if not contracts:
+        installments = env['x_lease_installment'].search([('x_studio_invoice_id', '=', rec.id)])
+        contracts = installments.mapped('x_studio_contract_id')
+        
+    action = {
+        'type': 'ir.actions.act_window',
+        'name': 'Lease Contract',
+        'res_model': 'x_lease_contract',
+        'view_mode': 'list,form',
+        'domain': [('id', 'in', contracts.ids)],
+    }
+    if len(contracts) == 1:
+        action['res_id'] = contracts.id
+        action['view_mode'] = 'form'
+]]></field>
+  </record>
+
+  <!-- Server Action: Open Customer Invoice for Installment Line -->
+  <record id="action_open_installment_invoice" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">View Invoice</field>
+    <field name="model_id" ref="model_lease_installment"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    if rec.x_studio_invoice_id:
+        action = {
+            'type': 'ir.actions.act_window',
+            'name': 'Customer Invoice',
+            'res_model': 'account.move',
+            'res_id': rec.x_studio_invoice_id.id,
+            'view_mode': 'form',
+            'target': 'current',
+        }
+]]></field>
+  </record>
+
+  <!-- RPC Aggregator Server Action: Get Dashboard Data -->
+  <record id="action_get_dashboard_data" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Get Dashboard Data</field>
+    <field name="model_id" ref="fleet.model_fleet_vehicle"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+# Parse kwargs or context for filter parameters
+period_filter = env.context.get('period_filter', 'month')
+model_filter = env.context.get('model_filter', 'all')
+status_filter = env.context.get('status_filter', 'all')
+
+# Bikes Filtering
+bike_domain = [('vehicle_type', '=', 'bike')]
+if model_filter and model_filter != 'all':
+    try:
+        m_id = int(model_filter)
+        bike_domain.append(('model_id', '=', m_id))
+    except Exception:
+        pass
+
+bikes = env['fleet.vehicle'].search(bike_domain)
+total_bikes = len(bikes)
+avail_count = len(bikes.filtered(lambda b: (b.state_id.name if b.state_id else '') in ('Available', False, '')))
+leased_count = len(bikes.filtered(lambda b: b.state_id and b.state_id.name == 'Leased'))
+reserved_count = len(bikes.filtered(lambda b: b.state_id and b.state_id.name == 'Reserved'))
+maint_count = len(bikes.filtered(lambda b: b.state_id and b.state_id.name == 'Maintenance'))
+retired_count = len(bikes.filtered(lambda b: b.state_id and b.state_id.name == 'Retired'))
+
+active_fleet_count = total_bikes - retired_count
+util_rate = f"{(leased_count / active_fleet_count * 100):.1f}" if active_fleet_count > 0 else "0.0"
+avail_rate = f"{(avail_count / total_bikes * 100):.1f}" if total_bikes > 0 else "0.0"
+
+# Applications KPI Metrics
+apps = env['x_lease_application'].search([])
+total_apps = len(apps)
+pending_apps = len(apps.filtered(lambda a: a.x_studio_selection_1 in ('Draft', 'Under Review', 'Submitted', False)))
+approved_apps = len(apps.filtered(lambda a: a.x_studio_selection_1 in ('Approved', 'Converted to Contract')))
+app_approval_rate = f"{(approved_apps / total_apps * 100):.1f}" if total_apps > 0 else "0.0"
+
+# Contracts & Financial Filtering
+contract_domain = [('x_studio_bike', 'in', bikes.ids)]
+if status_filter == 'active':
+    contract_domain.append(('x_studio_selection_1', '=', 'Active'))
+elif status_filter == 'draft':
+    contract_domain.append(('x_studio_selection_1', '=', 'Draft'))
+
+all_contracts = env['x_lease_contract'].search(contract_domain)
+total_contracts = len(all_contracts)
+active_contracts_count = len(all_contracts.filtered(lambda c: c.x_studio_selection_1 == 'Active'))
+contracts = all_contracts
+
+installments = env['x_lease_installment'].search([('x_studio_contract_id', 'in', contracts.ids)] if contract_domain else [])
+
+# Customer Invoices (Posted & Paid) - strictly for bike_lease_saas module (excluding refundable deposit invoices)
+saas_contracts = contracts if contract_domain else env['x_lease_contract'].search([])
+cnt_inv_ids = saas_contracts.mapped('x_studio_installment_ids').mapped('x_studio_invoice_id').ids
+cnt_inv_ids += [c.x_studio_return_invoice_id.id for c in saas_contracts if c.x_studio_return_invoice_id]
+cnt_inv_ids = list(set(filter(None, cnt_inv_ids)))
+
+if cnt_inv_ids:
+    posted_invoices = env['account.move'].search([('id', 'in', cnt_inv_ids), ('move_type', '=', 'out_invoice'), ('state', '=', 'posted')])
+else:
+    posted_invoices = env['account.move'].browse()
+
+today = datetime.date.today()
+period_start_date = False
+period_end_date = False
+
+if period_filter == 'month':
+    period_start_date = today.replace(day=1)
+    if today.month == 12:
+        period_end_date = today.replace(month=12, day=31)
+    else:
+        period_end_date = today.replace(month=today.month + 1, day=1) - datetime.timedelta(days=1)
+elif period_filter == 'quarter':
+    q_start_month = ((today.month - 1) // 3) * 3 + 1
+    period_start_date = today.replace(month=q_start_month, day=1)
+    q_end_month = q_start_month + 2
+    if q_end_month == 12:
+        period_end_date = today.replace(month=12, day=31)
+    else:
+        period_end_date = today.replace(month=q_end_month + 1, day=1) - datetime.timedelta(days=1)
+elif period_filter == 'year':
+    period_start_date = today.replace(month=1, day=1)
+    period_end_date = today.replace(month=12, day=31)
+
+def is_in_period(dt):
+    if not dt:
+        return period_filter == 'all'
+    if period_start_date and dt < period_start_date:
+        return False
+    if period_end_date and dt > period_end_date:
+        return False
+    return True
+
+# Apply date filter to invoices and installments for period KPI calculations
+period_posted_invoices = posted_invoices.filtered(lambda inv: is_in_period(inv.invoice_date or inv.date))
+period_installments = installments.filtered(lambda inst: is_in_period(inst.x_studio_date))
+
+if period_posted_invoices:
+    total_billed = sum(period_posted_invoices.mapped('amount_total'))
+    paid_invoices = period_posted_invoices.filtered(lambda m: m.payment_state in ('paid', 'in_payment'))
+    collected_cash = sum(paid_invoices.mapped('amount_total'))
+    total_revenue = collected_cash
+    paid_invoices_count = len(paid_invoices)
+else:
+    invoiced_inst = period_installments.filtered(lambda i: i.x_studio_status in ('Invoiced', 'Paid'))
+    total_billed = sum(invoiced_inst.mapped('x_studio_total_amount'))
+    paid_inst = period_installments.filtered(lambda i: i.x_studio_payment_state in ('paid', 'in_payment'))
+    collected_cash = sum(paid_inst.mapped('x_studio_total_amount'))
+    total_revenue = collected_cash
+    paid_invoices_count = len(paid_inst)
+
+coll_eff = f"{(collected_cash / total_billed * 100):.1f}" if total_billed > 0 else "100.0"
+
+# Expiring contracts (end date within 30 days)
+expiring_contracts_count = len(all_contracts.filtered(lambda c: c.x_studio_end_date and c.x_studio_end_date <= (today + datetime.timedelta(days=30)) and c.x_studio_selection_1 == 'Active'))
+
+overdue_inst = period_installments.filtered(lambda i: i.x_studio_is_overdue)
+overdue_amount = sum(overdue_inst.mapped('x_studio_total_amount'))
+overdue_count = len(overdue_inst)
+
+maint_reqs = env['fleet.vehicle.log.services'].search([('vehicle_id', 'in', bikes.ids)] if bike_domain else [('vehicle_id.vehicle_type', '=', 'bike')])
+wizards = env['x_bike_return_wizard'].search([])
+repair_cost = sum(wizards.filtered(lambda w: w.x_studio_service_needed).mapped('x_studio_repair_charge'))
+
+# Data Tables
+today = datetime.date.today()
+overdue_rows = []
+for inst in overdue_inst:
+    cnt = inst.x_studio_contract_id
+    due_dt = inst.x_studio_date
+    days_overdue = (today - due_dt).days if due_dt and today > due_dt else 0
+    overdue_rows.append({
+        'id': inst.id,
+        'customer': cnt.x_studio_partner_id.name if cnt and cnt.x_studio_partner_id else 'N/A',
+        'contract': cnt.x_name if cnt else 'N/A',
+        'contract_id': cnt.id if cnt else False,
+        'bike': cnt.x_studio_bike.display_name if cnt and cnt.x_studio_bike else 'N/A',
+        'days_overdue': days_overdue,
+        'amount': f"{inst.x_studio_total_amount:.2f}",
+    })
+
+return_rows = []
+for wiz in wizards:
+    cnt = wiz.x_studio_contract_id
+    dep = cnt.x_studio_lease_plan.x_studio_security_deposit if cnt and cnt.x_studio_lease_plan else 0.0
+    rep = wiz.x_studio_repair_charge or 0.0
+    net = dep - rep
+    settle_txt = f"${net:.2f} Refund" if net >= 0 else f"${abs(net):.2f} Extra Charge"
+    return_rows.append({
+        'id': wiz.id,
+        'contract': cnt.x_name if cnt else 'N/A',
+        'contract_id': cnt.id if cnt else False,
+        'customer': cnt.x_studio_partner_id.name if cnt and cnt.x_studio_partner_id else 'N/A',
+        'returned': 'Yes' if wiz.x_studio_bike_returned else 'No',
+        'repair_charge': f"${rep:.2f}",
+        'settlement': settle_txt,
+        'status': 'Settled & Refunded' if net >= 0 else 'Pending Collection',
+    })
+
+# Period-Aware Revenue & Cashflow Trend Calculation
+month_names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+trend_labels = []
+
+if period_filter == 'month':
+    next_m_first = (today.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
+    days_in_month = (next_m_first - datetime.timedelta(days=1)).day
+    m_short = month_names[today.month - 1]
+    for d_num in range(1, days_in_month + 1):
+        trend_labels.append(f"{d_num} {m_short}")
+    def get_bucket_idx(dt):
+        if dt and dt.year == today.year and dt.month == today.month:
+            return dt.day - 1
+        return -1
+elif period_filter == 'quarter':
+    q_start_m = ((today.month - 1) // 3) * 3 + 1
+    for m in range(q_start_m, q_start_m + 3):
+        trend_labels.append(f"{month_names[m - 1]} {today.year}")
+    def get_bucket_idx(dt):
+        if dt and dt.year == today.year and q_start_m <= dt.month <= q_start_m + 2:
+            return dt.month - q_start_m
+        return -1
+elif period_filter == 'year':
+    for m in range(1, 13):
+        trend_labels.append(f"{month_names[m - 1]} {today.year}")
+    def get_bucket_idx(dt):
+        if dt and dt.year == today.year:
+            return dt.month - 1
+        return -1
+else:
+    # 'all': rolling 12 months up to current month
+    rolling_months = []
+    for i in range(11, -1, -1):
+        target_m = today.month - i
+        target_y = today.year
+        while target_m <= 0:
+            target_m += 12
+            target_y -= 1
+        rolling_months.append((target_y, target_m))
+        trend_labels.append(f"{month_names[target_m - 1]} {target_y}")
+    def get_bucket_idx(dt):
+        if dt:
+            pair = (dt.year, dt.month)
+            if pair in rolling_months:
+                return rolling_months.index(pair)
+        return -1
+
+total_trend_months = len(trend_labels)
+invoiced_monthly = [0.0] * total_trend_months
+collected_monthly = [0.0] * total_trend_months
+
+for inv in posted_invoices:
+    inv_dt = inv.invoice_date or inv.date
+    if inv_dt:
+        b_idx = get_bucket_idx(inv_dt)
+        if 0 <= b_idx < total_trend_months:
+            invoiced_monthly[b_idx] += inv.amount_total
+            if inv.payment_state in ('paid', 'in_payment'):
+                collected_monthly[b_idx] += inv.amount_total
+
+if not any(collected_monthly):
+    for inst in installments:
+        if inst.x_studio_payment_state in ('paid', 'in_payment'):
+            inst_dt = inst.x_studio_date or (inst.x_studio_invoice_id.invoice_date if inst.x_studio_invoice_id else False)
+            if inst_dt:
+                b_idx = get_bucket_idx(inst_dt)
+                if 0 <= b_idx < total_trend_months:
+                    invoiced_monthly[b_idx] += (inst.x_studio_amount or 0.0)
+                    collected_monthly[b_idx] += (inst.x_studio_amount or 0.0)
+
+months_labels = trend_labels
+
+# Model Yield Chart
+model_yield_labels = []
+model_yield_data = []
+all_models = env['fleet.vehicle.model'].search([('vehicle_type', '=', 'bike')])
+for m in all_models:
+    m_bikes = env['fleet.vehicle'].search([('model_id', '=', m.id)])
+    m_cnts = env['x_lease_contract'].search([('x_studio_bike', 'in', m_bikes.ids)])
+    m_insts = env['x_lease_installment'].search([('x_studio_contract_id', 'in', m_cnts.ids)])
+    m_invoiced_insts = m_insts.filtered(lambda i: i.x_studio_status in ('Invoiced', 'Paid'))
+    rev = sum(m_invoiced_insts.mapped('x_studio_amount'))
+    model_yield_labels.append(m.name or 'Model')
+    model_yield_data.append(rev)
+
+# Lease Plan Distribution Chart
+plan_labels = ['Daily', 'Weekly', 'Monthly', 'Quarterly', 'Yearly']
+plan_counts = []
+all_plans = env['x_lease_plans'].search([])
+for p in all_plans:
+    cnt_count = len(env['x_lease_contract'].search([('x_studio_lease_plan', '=', p.id)]))
+    plan_counts.append(cnt_count)
+if not plan_counts:
+    plan_counts = [0, 0, 0, 0, 0]
+
+# Reliability Matrix Chart Series (5 Operational Metrics)
+reliability_series = []
+for m in all_models:
+    m_bikes = env['fleet.vehicle'].search([('model_id', '=', m.id)])
+    tot_m = len(m_bikes)
+    leased_m = len(m_bikes.filtered(lambda b: b.state_id and b.state_id.name == 'Leased'))
+    maint_m = len(m_bikes.filtered(lambda b: b.state_id and b.state_id.name == 'Maintenance'))
+    util_p = int((leased_m / tot_m) * 100) if tot_m > 0 else 0
+    maint_free_p = int(((tot_m - maint_m) / tot_m) * 100) if tot_m > 0 else 100
+
+    m_cnts = env['x_lease_contract'].search([('x_studio_bike', 'in', m_bikes.ids)])
+    m_insts = env['x_lease_installment'].search([('x_studio_contract_id', 'in', m_cnts.ids)])
+    tot_inst_amt = sum(m_insts.mapped('x_studio_amount'))
+    paid_inst_amt = sum(m_insts.filtered(lambda i: i.x_studio_payment_state in ('paid', 'in_payment')).mapped('x_studio_amount'))
+    rev_yield_p = int((paid_inst_amt / tot_inst_amt) * 100) if tot_inst_amt > 0 else 100
+
+    m_wizs = env['x_bike_return_wizard'].search([('x_studio_contract_id', 'in', m_cnts.ids)])
+    tot_repair = sum(m_wizs.mapped('x_studio_repair_charge'))
+    cost_eff_p = max(0, int((1 - (tot_repair / (tot_inst_amt + 1))) * 100)) if tot_inst_amt > 0 else 100
+
+    succ_cnts = len(m_cnts.filtered(lambda c: c.x_studio_selection_1 in ('Active', 'Completed')))
+    renewal_p = int((succ_cnts / len(m_cnts)) * 100) if m_cnts else 100
+
+    reliability_series.append({
+        'name': m.name or m.x_name,
+        'data': [util_p, rev_yield_p, maint_free_p, cost_eff_p, renewal_p]
+    })
+
+# Models list for filter dropdown
+model_options = [{'id': m.id, 'name': m.name or m.x_name} for m in all_models]
+
+action = {
+    'kpi': {
+        'utilization_rate': util_rate,
+        'leased_count': leased_count,
+        'total_bikes': total_bikes,
+        'available_count': avail_count,
+        'avail_rate': avail_rate,
+        'maint_count': maint_count,
+        'active_contracts_count': active_contracts_count,
+        'expiring_contracts_count': expiring_contracts_count,
+        'total_contracts': total_contracts,
+        'pending_apps_count': pending_apps,
+        'app_approval_rate': app_approval_rate,
+        'total_apps': total_apps,
+        'total_revenue': f"${total_revenue:,.2f}",
+        'collected_cash': f"${collected_cash:,.2f}",
+        'collection_efficiency': coll_eff,
+        'paid_invoices_count': paid_invoices_count,
+        'overdue_amount': f"${overdue_amount:,.2f}",
+        'overdue_count': overdue_count,
+        'active_repair_count': len(maint_reqs.filtered(lambda s: s.state in ('new', 'running'))),
+        'repair_cost': f"${repair_cost:,.2f}",
+    },
+    'charts': {
+        'fleet_status': [avail_count, leased_count, reserved_count, maint_count, retired_count],
+        'revenue_trend': {
+            'labels': months_labels,
+            'invoiced': invoiced_monthly,
+            'collected': collected_monthly,
+            'penalties': [0] * total_trend_months,
+            'start_year': today.year,
+        },
+        'model_yield': {
+            'labels': model_yield_labels,
+            'data': model_yield_data,
+        },
+        'reliability': {
+            'labels': ['Utilization %', 'Revenue Yield', 'Maint-Free %', 'Cost Efficiency', 'Renewal Rate %'],
+            'series': reliability_series,
+        },
+        'lease_plan_dist': {
+            'labels': [p.x_name for p in all_plans],
+            'data': plan_counts,
+        },
+    },
+    'tables': {
+        'overdue': overdue_rows,
+        'returns': return_rows,
+    },
+    'filters': {
+        'models': model_options,
+    }
+}
+]]></field>
+  </record>
+
+  <!-- Automated Action: Sync Installment Payment State on Invoice Payment -->
+  <record id="action_on_installment_invoice_paid" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Sync Installment Payment State on Invoice Payment</field>
+    <field name="model_id" ref="account.model_account_move"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for move in records:
+    if move.payment_state in ('paid', 'in_payment'):
+        installments = env['x_lease_installment'].search([('x_studio_invoice_id', '=', move.id)])
+        for inst in installments:
+            inst.write({
+                'x_studio_payment_state': 'paid',
+                'x_studio_status': 'Paid',
+                'x_studio_is_overdue': False,
+            })
+
+        contracts = installments.mapped('x_studio_contract_id')
+        dep_contracts = env['x_lease_contract'].search([('x_studio_deposit_invoice_id', '=', move.id)])
+        pending_contracts = env['x_lease_contract'].search([('x_studio_pending_termination', '=', True)])
+        for cnt in (contracts | dep_contracts | pending_contracts):
+            if ('x_studio_pending_termination' in cnt._fields and cnt.x_studio_pending_termination):
+                unpaid_due = cnt.x_studio_installment_ids.filtered(
+                    lambda i: i.x_studio_date <= datetime.date.today() and (not i.x_studio_invoice_id or i.x_studio_invoice_id.payment_state not in ('paid', 'in_payment'))
+                )
+                dep_unpaid = cnt.x_studio_deposit_invoice_id and cnt.x_studio_deposit_invoice_id.payment_state not in ('paid', 'in_payment')
+                if not unpaid_due and not dep_unpaid:
+                    cnt.write({
+                        'x_studio_selection_1': 'Terminated',
+                        'x_studio_pending_termination': False,
+                    })
+                    try:
+                        cnt.message_post(body="Termination invoice paid. Contract is now officially Terminated. Vehicle pending return inspection.")
+                    except Exception:
+                        pass
+]]></field>
+  </record>
+
+  <record id="rule_on_installment_invoice_paid" model="base.automation" context="{'studio': True}">
+    <field name="name">Sync Installment Payment State on Invoice Payment</field>
+    <field name="model_id" ref="account.model_account_move"/>
+    <field name="trigger">on_create_or_write</field>
+    <field name="action_server_ids" eval="[(4, ref('action_on_installment_invoice_paid'))]"/>
+  </record>
+
+  <!-- Automated Action: Reset Bike Status to Available when Vehicle Service is Done or Cancelled -->
+  <record id="action_on_service_done" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Reset Bike Status to Available when Service Done</field>
+    <field name="model_id" ref="fleet.model_fleet_vehicle_log_services"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for srv in records:
+    if srv.state in ('done', 'cancelled') and srv.vehicle_id:
+        bike = srv.vehicle_id
+        if bike.state_id and bike.state_id.name == 'Maintenance':
+            running_services = env['fleet.vehicle.log.services'].search_count([
+                ('vehicle_id', '=', bike.id),
+                ('state', 'in', ['new', 'running'])
+            ])
+            if not running_services:
+                st = env.company.x_studio_default_bike_state_id or env.ref('bike_lease_saas.vehicle_state_available', raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', 'Available')], limit=1)
+                bike.write({'state_id': st.id if st else False})
+]]></field>
+  </record>
+
+  <record id="rule_on_service_done" model="base.automation" context="{'studio': True}">
+    <field name="name">Reset Bike Status to Available when Service Done</field>
+    <field name="model_id" ref="fleet.model_fleet_vehicle_log_services"/>
+    <field name="trigger">on_create_or_write</field>
+    <field name="action_server_ids" eval="[(4, ref('action_on_service_done'))]"/>
+  </record>
+
+  <!-- Lease Contract PDF Report Action -->
+  <record id="action_report_lease_contract" model="ir.actions.report">
+    <field name="name">Lease Contract</field>
+    <field name="model">x_lease_contract</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">bike_lease_saas.report_lease_contract_document</field>
+    <field name="print_report_name">'Lease Contract - %s' % (object.x_name)</field>
+    <field name="binding_model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="binding_type">report</field>
+  </record>
+
+  <!-- Server Action to Trigger Lease Contract Report Print -->
+  <record id="action_print_lease_contract" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Print Contract</field>
+    <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    if not rec.x_studio_bike_returned:
+        raise UserError("Report is only available for contracts where the bike has been returned and inspected.")
+action = env.ref('bike_lease_saas.action_report_lease_contract').report_action(records)
+]]></field>
+  </record>
+
+  <!-- Server Action: Sync Stage Folding (Unfold allowed bike stages, fold remaining stages) -->
+  <record id="action_sync_bike_stage_folding" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Sync Bike Stage Folding</field>
+    <field name="model_id" ref="base.model_res_company"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+comps = records if records else env.company
+for comp in comps:
+    c = comp if comp._name == 'res.company' else env.company
+    allowed_stages = c.x_studio_bike_state_ids if (c and 'x_studio_bike_state_ids' in c._fields) else env.company.x_studio_bike_state_ids
+    if not allowed_stages:
+        allowed_stages = env['fleet.vehicle.state'].search([('name', 'in', ['Available', 'Reserved', 'Leased', 'Maintenance', 'Retired'])])
+
+    allowed_ids = set(allowed_stages.ids)
+    for stage in env['fleet.vehicle.state'].search([]):
+        if stage.id in allowed_ids:
+            stage.write({'fold': False})
+        else:
+            stage.write({'fold': True})
+]]></field>
+  </record>
+
+  <record id="rule_sync_bike_stage_folding_company" model="base.automation" context="{'studio': True}">
+    <field name="name">Sync Stage Folding on Company Save</field>
+    <field name="model_id" ref="base.model_res_company"/>
+    <field name="trigger">on_create_or_write</field>
+    <field name="trigger_field_ids" eval="[(4, ref('field_company_bike_state_ids'))]"/>
+    <field name="action_server_ids" eval="[(4, ref('action_sync_bike_stage_folding'))]"/>
+  </record>
+
+  <record id="action_set_default_bike_stage_on_create" model="ir.actions.server" context="{'studio': True}">
+    <field name="name">Set Default Bike Stage on Create</field>
+    <field name="model_id" ref="fleet.model_fleet_vehicle"/>
+    <field name="binding_model_id" eval="False"/>
+    <field name="state">code</field>
+    <field name="code"><![CDATA[
+for rec in records:
+    if rec.vehicle_type == 'bike':
+        st = env.company.x_studio_default_bike_state_id or env.ref('bike_lease_saas.vehicle_state_available', raise_if_not_found=False) or env['fleet.vehicle.state'].search([('name', '=', 'Available')], limit=1)
+        allowed_ids = env.company.x_studio_bike_state_ids.ids if env.company.x_studio_bike_state_ids else []
+        if st and (not rec.state_id or (allowed_ids and rec.state_id.id not in allowed_ids) or rec.state_id.name == 'New Request'):
+            rec.write({'state_id': st.id})
+]]></field>
+  </record>
+
+  <record id="rule_set_default_bike_stage_on_create" model="base.automation" context="{'studio': True}">
+    <field name="name">Set Default Bike Stage on Create</field>
+    <field name="model_id" ref="fleet.model_fleet_vehicle"/>
+    <field name="trigger">on_create</field>
+    <field name="action_server_ids" eval="[(4, ref('action_set_default_bike_stage_on_create'))]"/>
+  </record>
+
+  <function model="ir.actions.server" name="run">
+    <value eval="[ref('bike_lease_saas.action_sync_bike_stage_folding')]"/>
+  </function>
+</odoo>
+

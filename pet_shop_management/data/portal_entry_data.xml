@@ -11,8 +11,8 @@
     </record>
 
     <record id="portal_sittings" model="portal.entry">
-        <field name="name">Pet Sittings and Schedules</field>
-        <field name="description">View and check scheduled Pet Sitting</field>
+        <field name="name">Pet Sitting Schedules</field>
+        <field name="description">View and check scheduled Pet Sitting appointments</field>
         <field name="url">/my/sittings</field>
         <field name="image" type="bytes" file="pet_shop_management/static/src/img/pet_sitting.svg"/>
         <field name="placeholder_count">sittings_count</field>

@@ -23,4 +23,7 @@ class PetType(models.Model):
     _name = 'pet.type'
     _description = "Pet Type"
 
-    name = fields.Char(string='Name', help="Name of pet type")
+    name = fields.Char(
+        string='Name', required=True, translate=True,
+        help="Species or category name for grouping pets (e.g. Dog, Cat)."
+    )

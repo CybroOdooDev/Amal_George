@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_picking_form_inherit_pharma_delivery" model="ir.ui.view">
+        <field name="name">stock.picking.form.inherit.pharma.delivery</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_delivery_confirmations" type="object"
+                        class="oe_stat_button" icon="local_shipping"
+                        invisible="picking_type_code != 'outgoing' or state != 'done'">
+                    <field name="delivery_confirmation_count" widget="statinfo" string="Delivery Proof"/>
+                </button>
+                <button name="action_view_pharma_deviation" type="object"
+                        class="oe_stat_button" icon="warning"
+                        invisible="not pharma_deviation_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Deviation</span>
+                    </div>
+                </button>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Pharma Return QA" name="pharma_return_qa" invisible="not return_id">
+                    <group>
+                        <group string="QA Disposition">
+                            <field name="pharma_qa_decision" readonly="1"/>
+                            <field name="pharma_qa_user_id" readonly="1"/>
+                            <field name="pharma_qa_decision_date" readonly="1"/>
+                            <field name="pharma_deviation_id" readonly="1" invisible="not pharma_deviation_id"/>
+                        </group>
+                        <group string="Cold-Chain Temperature Control">
+                            <field name="pharma_temperature_history_attachment" filename="pharma_temperature_history_filename" readonly="pharma_qa_decision != 'pending'"/>
+                            <field name="pharma_temperature_history_filename" invisible="1"/>
+                        </group>
+                        <group string="Return Details">
+                            <field name="pharma_return_type" readonly="pharma_qa_decision != 'pending'"/>
+                            <field name="pharma_return_reason" readonly="pharma_qa_decision != 'pending'"
+                                   placeholder="Specify reason for returning this product..."/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>
+

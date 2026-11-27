@@ -30,17 +30,16 @@
     'maintainer': 'Cybrosys Techno Solutions',
     'website': 'https://www.cybrosys.com',
     'depends': [
-        'base',
         'account',
         'fleet',
         'mail',
         'base_automation',
-        'web_studio',
     ],
     'data': [
         'data/ir_sequence.xml',
         'data/ir_model.xml',
         'data/ir_model_fields.xml',
+        'data/ir_access.xml',
         'data/fleet_vehicle_state_data.xml',
         'data/mail_templates.xml',
         'data/ir_actions_server.xml',
@@ -48,11 +47,7 @@
         'data/ir_actions_client.xml',
         'data/ir_ui_view.xml',
         'data/ir_ui_menu.xml',
-        'data/ir_access.xml',
         'data/ir_default.xml',
-    ],
-    'demo': [
-        'demo/demo_data.xml',
     ],
     'assets': {
         'web.assets_backend': [

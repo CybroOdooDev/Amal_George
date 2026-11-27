@@ -1,0 +1,101 @@
+# -*- coding: utf-8 -*-
+#############################################################################
+#
+#    Cybrosys Technologies Pvt. Ltd.
+#
+#    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
+#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
+#
+#    You can modify it under the terms of the GNU LESSER
+#    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
+#
+#    This program is distributed in the hope that it will be useful,
+#    but WITHOUT ANY WARRANTY; without even the implied warranty of
+#    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
+#
+#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
+#    (LGPL v3) along with this program.
+#    If not, see <http://www.gnu.org/licenses/>.
+#
+#############################################################################
+from odoo import api, fields, models
+
+
+class PharmaRecallBatch(models.Model):
+    """Batch in scope for a product recall."""
+    _name = 'pharma.recall.batch'
+    _description = 'Pharma Recalled Batch'
+
+    recall_id = fields.Many2one(
+        comodel_name='pharma.recall',
+        string='Recall',
+        required=True,
+        index=True,
+        ondelete='cascade',
+        help='Parent product recall operation.',
+    )
+    lot_id = fields.Many2one(
+        comodel_name='stock.lot',
+        string='Batch / Lot',
+        required=True,
+        index=True,
+        ondelete='restrict',
+        help='Batch or lot number subject to recall.',
+    )
+    product_id = fields.Many2one(
+        comodel_name='product.product',
+        related='lot_id.product_id',
+        string='Product',
+        store=True,
+        readonly=True,
+        help='Product associated with the recalled batch.',
+    )
+    total_produced_qty = fields.Float(
+        string='Total Produced Quantity',
+        digits='Product Unit of Measure',
+        compute='_compute_batch_quantities',
+        help='Total manufactured quantity recorded for this batch.',
+    )
+    total_delivered_qty = fields.Float(
+        string='Total Delivered Quantity',
+        digits='Product Unit of Measure',
+        compute='_compute_batch_quantities',
+        help='Total quantity of this batch shipped and delivered to customers.',
+    )
+
+    @api.depends('lot_id')
+    def _compute_batch_quantities(self):
+        """Compute total manufactured and dispatched quantities for the batch."""
+        for rec in self:
+            if not rec.lot_id:
+                rec.total_produced_qty = 0.0
+                rec.total_delivered_qty = 0.0
+                continue
+            # Done productions
+            mo_lines = self.env['stock.move.line'].search([
+                ('lot_id', '=', rec.lot_id.id),
+                '|', ('production_id', '!=', False), ('move_id.production_id', '!=', False),
+                ('state', '=', 'done')
+            ])
+            rec.total_produced_qty = sum(mo_lines.mapped('quantity'))
+
+            # Done customer deliveries
+            del_lines = self.env['stock.move.line'].search([
+                ('lot_id', '=', rec.lot_id.id),
+                ('state', '=', 'done'),
+                ('location_dest_id.usage', '=', 'customer'),
+                ('location_id.usage', '!=', 'customer'),
+            ])
+            # Done customer returns
+            ret_lines = self.env['stock.move.line'].search([
+                ('lot_id', '=', rec.lot_id.id),
+                ('state', '=', 'done'),
+                ('location_id.usage', '=', 'customer'),
+                ('location_dest_id.usage', '!=', 'customer'),
+            ])
+            rec.total_delivered_qty = max(
+                0.0,
+                sum(del_lines.mapped('quantity')) - sum(ret_lines.mapped('quantity')),
+            )
+

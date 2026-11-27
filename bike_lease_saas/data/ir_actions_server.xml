@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
   <!-- Server Actions for Bikes -->
-  <record id="action_bike_set_available" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_bike_set_available" model="ir.actions.server">
     <field name="name">Set Available</field>
     <field name="model_id" ref="fleet.model_fleet_vehicle"/>
     <field name="binding_model_id" eval="False"/>
@@ -23,7 +23,7 @@ for rec in records:
 ]]></field>
   </record>
 
-  <record id="action_bike_send_maintenance" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_bike_send_maintenance" model="ir.actions.server">
     <field name="name">Send to Maintenance</field>
     <field name="model_id" ref="fleet.model_fleet_vehicle"/>
     <field name="binding_model_id" eval="False"/>
@@ -35,7 +35,7 @@ for rec in records:
     </field>
   </record>
 
-  <record id="action_bike_retire" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_bike_retire" model="ir.actions.server">
     <field name="name">Retire Bike</field>
     <field name="model_id" ref="fleet.model_fleet_vehicle"/>
     <field name="binding_model_id" eval="False"/>
@@ -48,7 +48,7 @@ for rec in records:
   </record>
 
   <!-- Automated Sequence Generation for Lease Application -->
-  <record id="server_action_seq_lease_app" model="ir.actions.server" context="{'studio': True}">
+  <record id="server_action_seq_lease_app" model="ir.actions.server">
     <field name="name">Generate Lease Application Sequence</field>
     <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
     <field name="state">code</field>
@@ -68,7 +68,7 @@ for rec in records:
   </record>
 
   <!-- Automated Sequence Generation for Lease Contract -->
-  <record id="server_action_seq_lease_cnt" model="ir.actions.server" context="{'studio': True}">
+  <record id="server_action_seq_lease_cnt" model="ir.actions.server">
     <field name="name">Generate Lease Contract Sequence</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="state">code</field>
@@ -88,7 +88,7 @@ for rec in records:
   </record>
 
   <!-- Server Actions for Lease Applications -->
-  <record id="action_app_submit" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_app_submit" model="ir.actions.server">
     <field name="name">Submit Application</field>
     <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
     <field name="binding_model_id" eval="False"/>
@@ -104,7 +104,7 @@ for rec in records:
     </field>
   </record>
 
-  <record id="action_app_approve" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_app_approve" model="ir.actions.server">
     <field name="name">Approve Application</field>
     <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
     <field name="binding_model_id" eval="False"/>
@@ -156,7 +156,7 @@ for rec in records:
     </field>
   </record>
 
-  <record id="action_app_reject" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_app_reject" model="ir.actions.server">
     <field name="name">Reject Application</field>
     <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
     <field name="binding_model_id" eval="False"/>
@@ -167,7 +167,7 @@ for rec in records:
     </field>
   </record>
 
-  <record id="action_confirm_reject_app" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_confirm_reject_app" model="ir.actions.server">
     <field name="name">Confirm Rejection</field>
     <field name="model_id" ref="model_lease_app_reject_wizard"/>
     <field name="state">code</field>
@@ -185,7 +185,7 @@ for rec in records:
     </field>
   </record>
 
-  <record id="action_app_cancel" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_app_cancel" model="ir.actions.server">
     <field name="name">Cancel Application</field>
     <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
     <field name="binding_model_id" eval="False"/>
@@ -196,7 +196,7 @@ for rec in records:
     </field>
   </record>
 
-  <record id="action_app_reset_draft" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_app_reset_draft" model="ir.actions.server">
     <field name="name">Reset to Draft</field>
     <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
     <field name="binding_model_id" eval="False"/>
@@ -211,7 +211,7 @@ for rec in records:
     </field>
   </record>
 
-  <record id="action_reset_bike_on_model_change" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_reset_bike_on_model_change" model="ir.actions.server">
     <field name="name">Reset Bike on Model Change</field>
     <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
     <field name="state">code</field>
@@ -222,14 +222,14 @@ for rec in records:
     </field>
   </record>
 
-  <record id="rule_reset_bike_on_model_change" model="base.automation" context="{'studio': True}">
+  <record id="rule_reset_bike_on_model_change" model="base.automation">
     <field name="name">Reset Bike on Model Change</field>
     <field name="model_id" ref="lease_application_036d2453-d3be-4130-a107-33eec67d96b0"/>
     <field name="trigger">on_create_or_write</field>
     <field name="trigger_field_ids" eval="[(4, ref('new_many2one_lease_app_bike_model'))]"/>
     <field name="action_server_ids" eval="[(4, ref('action_reset_bike_on_model_change'))]"/>
   </record>
-  <record id="action_reset_contract_bike_on_model_change" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_reset_contract_bike_on_model_change" model="ir.actions.server">
     <field name="name">Reset Contract Bike on Model Change</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="state">code</field>
@@ -240,7 +240,7 @@ for rec in records:
     </field>
   </record>
 
-  <record id="rule_reset_contract_bike_on_model_change" model="base.automation" context="{'studio': True}">
+  <record id="rule_reset_contract_bike_on_model_change" model="base.automation">
     <field name="name">Reset Contract Bike on Model Change</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="trigger">on_create_or_write</field>
@@ -248,7 +248,7 @@ for rec in records:
     <field name="action_server_ids" eval="[(4, ref('action_reset_contract_bike_on_model_change'))]"/>
   </record>
   <!-- Server Actions for Lease Contracts -->
-  <record id="action_cnt_activate" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_cnt_activate" model="ir.actions.server">
     <field name="name">Activate Contract</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="binding_model_id" eval="False"/>
@@ -346,7 +346,7 @@ for rec in records:
 ]]></field>
   </record>
 
-  <record id="action_open_return_wizard" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_open_return_wizard" model="ir.actions.server">
     <field name="name">Open Return &amp; Inspect Wizard</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="state">code</field>
@@ -372,7 +372,7 @@ for rec in records:
 ]]></field>
   </record>
 
-  <record id="action_confirm_return_wizard" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_confirm_return_wizard" model="ir.actions.server">
     <field name="name">Confirm Return &amp; Settlement</field>
     <field name="model_id" ref="model_bike_return_wizard"/>
     <field name="state">code</field>
@@ -465,7 +465,7 @@ for wiz in records:
 ]]></field>
   </record>
 
-  <record id="action_cnt_complete" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_cnt_complete" model="ir.actions.server">
     <field name="name">Complete Contract</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="binding_model_id" eval="False"/>
@@ -482,7 +482,7 @@ for rec in records:
 ]]></field>
   </record>
 
-  <record id="action_cnt_renew" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_cnt_renew" model="ir.actions.server">
     <field name="name">Renew Contract</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="binding_model_id" eval="False"/>
@@ -516,7 +516,7 @@ for rec in records:
 ]]></field>
   </record>
 
-  <record id="action_cnt_terminate" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_cnt_terminate" model="ir.actions.server">
     <field name="name">Terminate Contract</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="binding_model_id" eval="False"/>
@@ -683,7 +683,7 @@ for rec in records:
 ]]></field>
   </record>
 
-  <record id="action_cnt_cancel" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_cnt_cancel" model="ir.actions.server">
     <field name="name">Cancel Contract</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="binding_model_id" eval="False"/>
@@ -697,7 +697,7 @@ for rec in records:
     </field>
   </record>
 
-  <record id="action_cnt_reset_draft" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_cnt_reset_draft" model="ir.actions.server">
     <field name="name">Reset to Draft</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="binding_model_id" eval="False"/>
@@ -711,7 +711,7 @@ for rec in records:
     </field>
   </record>
 
-  <record id="action_cnt_open_application" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_cnt_open_application" model="ir.actions.server">
     <field name="name">Open Related Application</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="state">code</field>
@@ -728,7 +728,7 @@ for rec in records:
     </field>
   </record>
 
-  <record id="action_cnt_open_bike" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_cnt_open_bike" model="ir.actions.server">
     <field name="name">Open Related Bike</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="state">code</field>
@@ -746,7 +746,7 @@ for rec in records:
   </record>
 
   <!-- Auto-calculate End Date and Installment Schedule -->
-  <record id="action_calc_end_date_and_schedule" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_calc_end_date_and_schedule" model="ir.actions.server">
     <field name="name">Calculate End Date &amp; Installment Schedule</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="state">code</field>
@@ -815,7 +815,7 @@ for rec in records:
   </record>
 
   <!-- Base Automation rule to trigger End Date & Schedule Calculation on Create/Write -->
-  <record id="rule_calc_contract_end_date" model="base.automation" context="{'studio': True}">
+  <record id="rule_calc_contract_end_date" model="base.automation">
     <field name="name">Auto Calculate Contract End Date &amp; Schedule</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="trigger">on_create_or_write</field>
@@ -824,7 +824,7 @@ for rec in records:
   </record>
 
   <!-- Server Action: Create Customer Invoice for Contract / Installment -->
-  <record id="action_create_lease_invoice" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_create_lease_invoice" model="ir.actions.server">
     <field name="name">Pay Installment Amount</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="state">code</field>
@@ -956,7 +956,7 @@ for rec in records:
   </record>
 
   <!-- Server Action: Create / Open Security Deposit Invoice -->
-  <record id="action_pay_security_deposit" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_pay_security_deposit" model="ir.actions.server">
     <field name="name">Create Security Deposit Invoice</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="state">code</field>
@@ -1051,7 +1051,7 @@ for rec in records:
   </record>
 
   <!-- Automated Action: Auto-Activate Contract when Security Deposit Invoice is Paid -->
-  <record id="action_on_deposit_invoice_paid" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_on_deposit_invoice_paid" model="ir.actions.server">
     <field name="name">Auto-Activate Contract on Deposit Invoice Paid</field>
     <field name="model_id" ref="account.model_account_move"/>
     <field name="state">code</field>
@@ -1119,7 +1119,7 @@ for move in records:
 ]]></field>
   </record>
 
-  <record id="rule_on_deposit_invoice_paid" model="base.automation" context="{'studio': True}">
+  <record id="rule_on_deposit_invoice_paid" model="base.automation">
     <field name="name">Auto-Activate Contract on Deposit Invoice Paid</field>
     <field name="model_id" ref="account.model_account_move"/>
     <field name="trigger">on_create_or_write</field>
@@ -1127,7 +1127,7 @@ for move in records:
   </record>
 
   <!-- Server Action: Open Customer Invoices for Contract -->
-  <record id="action_cnt_open_invoices" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_cnt_open_invoices" model="ir.actions.server">
     <field name="name">Open Invoices</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="state">code</field>
@@ -1152,7 +1152,7 @@ for rec in records:
   </record>
 
   <!-- Server Action: Open Related Lease Contract from Invoice -->
-  <record id="action_invoice_open_lease_contract" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_invoice_open_lease_contract" model="ir.actions.server">
     <field name="name">Open Lease Contract</field>
     <field name="model_id" ref="account.model_account_move"/>
     <field name="state">code</field>
@@ -1177,7 +1177,7 @@ for rec in records:
   </record>
 
   <!-- Server Action: Open Customer Invoice for Installment Line -->
-  <record id="action_open_installment_invoice" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_open_installment_invoice" model="ir.actions.server">
     <field name="name">View Invoice</field>
     <field name="model_id" ref="model_lease_installment"/>
     <field name="state">code</field>
@@ -1196,7 +1196,7 @@ for rec in records:
   </record>
 
   <!-- RPC Aggregator Server Action: Get Dashboard Data -->
-  <record id="action_get_dashboard_data" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_get_dashboard_data" model="ir.actions.server">
     <field name="name">Get Dashboard Data</field>
     <field name="model_id" ref="fleet.model_fleet_vehicle"/>
     <field name="state">code</field>
@@ -1539,7 +1539,7 @@ action = {
   </record>
 
   <!-- Automated Action: Sync Installment Payment State on Invoice Payment -->
-  <record id="action_on_installment_invoice_paid" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_on_installment_invoice_paid" model="ir.actions.server">
     <field name="name">Sync Installment Payment State on Invoice Payment</field>
     <field name="model_id" ref="account.model_account_move"/>
     <field name="state">code</field>
@@ -1575,7 +1575,7 @@ for move in records:
 ]]></field>
   </record>
 
-  <record id="rule_on_installment_invoice_paid" model="base.automation" context="{'studio': True}">
+  <record id="rule_on_installment_invoice_paid" model="base.automation">
     <field name="name">Sync Installment Payment State on Invoice Payment</field>
     <field name="model_id" ref="account.model_account_move"/>
     <field name="trigger">on_create_or_write</field>
@@ -1583,7 +1583,7 @@ for move in records:
   </record>
 
   <!-- Automated Action: Reset Bike Status to Available when Vehicle Service is Done or Cancelled -->
-  <record id="action_on_service_done" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_on_service_done" model="ir.actions.server">
     <field name="name">Reset Bike Status to Available when Service Done</field>
     <field name="model_id" ref="fleet.model_fleet_vehicle_log_services"/>
     <field name="state">code</field>
@@ -1602,7 +1602,7 @@ for srv in records:
 ]]></field>
   </record>
 
-  <record id="rule_on_service_done" model="base.automation" context="{'studio': True}">
+  <record id="rule_on_service_done" model="base.automation">
     <field name="name">Reset Bike Status to Available when Service Done</field>
     <field name="model_id" ref="fleet.model_fleet_vehicle_log_services"/>
     <field name="trigger">on_create_or_write</field>
@@ -1621,7 +1621,7 @@ for srv in records:
   </record>
 
   <!-- Server Action to Trigger Lease Contract Report Print -->
-  <record id="action_print_lease_contract" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_print_lease_contract" model="ir.actions.server">
     <field name="name">Print Contract</field>
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="state">code</field>
@@ -1634,7 +1634,7 @@ action = env.ref('bike_lease_saas.action_report_lease_contract').report_action(r
   </record>
 
   <!-- Server Action: Sync Stage Folding (Unfold allowed bike stages, fold remaining stages) -->
-  <record id="action_sync_bike_stage_folding" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_sync_bike_stage_folding" model="ir.actions.server">
     <field name="name">Sync Bike Stage Folding</field>
     <field name="model_id" ref="base.model_res_company"/>
     <field name="state">code</field>
@@ -1655,7 +1655,7 @@ for comp in comps:
 ]]></field>
   </record>
 
-  <record id="rule_sync_bike_stage_folding_company" model="base.automation" context="{'studio': True}">
+  <record id="rule_sync_bike_stage_folding_company" model="base.automation">
     <field name="name">Sync Stage Folding on Company Save</field>
     <field name="model_id" ref="base.model_res_company"/>
     <field name="trigger">on_create_or_write</field>
@@ -1663,7 +1663,7 @@ for comp in comps:
     <field name="action_server_ids" eval="[(4, ref('action_sync_bike_stage_folding'))]"/>
   </record>
 
-  <record id="action_set_default_bike_stage_on_create" model="ir.actions.server" context="{'studio': True}">
+  <record id="action_set_default_bike_stage_on_create" model="ir.actions.server">
     <field name="name">Set Default Bike Stage on Create</field>
     <field name="model_id" ref="fleet.model_fleet_vehicle"/>
     <field name="binding_model_id" eval="False"/>
@@ -1678,7 +1678,7 @@ for rec in records:
 ]]></field>
   </record>
 
-  <record id="rule_set_default_bike_stage_on_create" model="base.automation" context="{'studio': True}">
+  <record id="rule_set_default_bike_stage_on_create" model="base.automation">
     <field name="name">Set Default Bike Stage on Create</field>
     <field name="model_id" ref="fleet.model_fleet_vehicle"/>
     <field name="trigger">on_create</field>

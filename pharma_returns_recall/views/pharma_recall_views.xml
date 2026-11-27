@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Product Recall List View -->
+    <record id="view_pharma_recall_list" model="ir.ui.view">
+        <field name="name">pharma.recall.list</field>
+        <field name="model">pharma.recall</field>
+        <field name="arch" type="xml">
+            <list string="Product Recalls" decoration-danger="recall_class == 'class_1'" decoration-warning="recall_class == 'class_2'">
+                <field name="name"/>
+                <field name="recall_class" widget="badge"/>
+                <field name="recall_level"/>
+                <field name="mock_reconciled_percentage" string="Reconciled (%)" widget="progressbar"/>
+                <field name="state" widget="badge" decoration-success="state == 'completed'" decoration-warning="state in ('initiated', 'notifying', 'recovering', 'reconciling')"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Product Recall Form View -->
+    <record id="view_pharma_recall_form" model="ir.ui.view">
+        <field name="name">pharma.recall.form</field>
+        <field name="model">pharma.recall</field>
+        <field name="arch" type="xml">
+            <form string="Product Recall">
+                <header>
+                    <button name="action_suggest_related_batches" string="Search Batch Genealogy" type="object" class="btn-info" invisible="state != 'draft'"/>
+                    <button name="action_populate_customer_list" string="Build Customer Distribution" type="object" class="btn-secondary" invisible="state != 'draft'"/>
+                    <button name="action_initiate" string="Initiate Recall" type="object" class="btn-danger" invisible="state != 'draft'" groups="pharmaceutical_base.group_pharma_role_qa"/>
+                    <button name="action_send_notifications" string="Notify Customers" type="object" class="oe_highlight" invisible="state != 'initiated'"/>
+                    <button name="action_start_recovery" string="Start Recovery" type="object" class="btn-secondary" invisible="state != 'notifying'"/>
+                    <button name="action_start_reconciliation" string="Reconciliation" type="object" class="btn-secondary" invisible="state != 'recovering'"/>
+                    <button name="action_withdraw_retention_sample" string="Withdraw Reserve Sample" type="object" class="btn-secondary" invisible="withdrawal_id != False or state in ('completed', 'cancelled')"/>
+                    <button name="action_close_recall" string="QA Close &amp; Sign-off" type="object" class="btn-success" invisible="state not in ('recovering', 'reconciling')" groups="pharmaceutical_base.group_pharma_role_qa"/>
+                    <field name="state" widget="statusbar" class="ms-auto" statusbar_visible="draft,initiated,notifying,recovering,reconciling,completed"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_deviation" type="object" class="oe_stat_button" icon="warning" invisible="not deviation_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Deviation</span>
+                            </div>
+                        </button>
+                        <button name="action_view_withdrawal" type="object" class="oe_stat_button" icon="science" invisible="not withdrawal_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Sample</span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <label for="name" string="Recall Reference"/>
+                        <h1>
+                            <field name="name" readonly="1"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group string="Classification &amp; Scope">
+                            <field name="recall_class" readonly="state != 'draft'"/>
+                            <field name="recall_level" readonly="state != 'draft'"/>
+                            <field name="mock_reconciled_percentage" widget="progressbar"/>
+                        </group>
+                        <group string="Regulatory Authority Notice">
+                            <field name="regulator_notification_date" readonly="state in ('completed', 'cancelled')"/>
+                            <field name="regulator_reference" readonly="state in ('completed', 'cancelled')"/>
+                            <field name="regulator_attachment" filename="regulator_filename" readonly="state in ('completed', 'cancelled')"/>
+                            <field name="regulator_filename" invisible="1"/>
+                            <field name="qa_closed_by" readonly="1"/>
+                            <field name="qa_closed_on" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Recall Reason">
+                        <field name="reason" readonly="state in ('completed', 'cancelled')" placeholder="Technical, clinical or analytical reason for recall..."/>
+                    </group>
+                    <div class="alert alert-info" role="alert" invisible="not suggested_batches_note">
+                        <field name="suggested_batches_note" readonly="1"/>
+                    </div>
+                    <notebook>
+                        <page string="Batches in Scope" name="batches">
+                            <field name="batch_ids" readonly="state != 'draft'">
+                                <list editable="bottom">
+                                    <field name="lot_id"/>
+                                    <field name="product_id"/>
+                                    <field name="total_produced_qty"/>
+                                    <field name="total_delivered_qty"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Customer Traceability &amp; Reconciliation" name="customers">
+                            <field name="customer_ids" readonly="state in ('completed', 'cancelled')">
+                                <list editable="bottom" decoration-muted="acknowledgement_status == 'already_reconciled'">
+                                    <field name="partner_id"/>
+                                    <field name="lot_id"/>
+                                    <field name="gross_delivered_qty" optional="show" readonly="1"/>
+                                    <field name="previously_recovered_qty" optional="show" readonly="1"/>
+                                    <field name="delivered_qty" readonly="1" string="Net in Market"/>
+                                    <field name="notified_date" readonly="1"/>
+                                    <field name="acknowledgement_status" widget="badge" decoration-info="acknowledgement_status == 'pending'" decoration-success="acknowledgement_status == 'acknowledged'" decoration-warning="acknowledgement_status == 'disputed'" decoration-muted="acknowledgement_status == 'already_reconciled'"/>
+                                    <field name="recovered_qty" readonly="parent.state != 'recovering'"/>
+                                    <field name="unaccounted_qty"/>
+                                    <field name="unaccounted_explanation" placeholder="Mandatory explanation for unaccounted stock"/>
+                                    <button name="action_mark_acknowledged" type="object" string="Acknowledge" class="btn-link" invisible="acknowledgement_status in ('acknowledged', 'already_reconciled')"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Quality System Links" name="links">
+                            <group>
+                                <field name="deviation_id" readonly="1"/>
+                                <field name="withdrawal_id" readonly="1"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <!-- Product Recall Pivot View -->
+    <record id="view_pharma_recall_pivot" model="ir.ui.view">
+        <field name="name">pharma.recall.pivot</field>
+        <field name="model">pharma.recall</field>
+        <field name="arch" type="xml">
+            <pivot string="Recall Reconciliation">
+                <field name="recall_class" type="row"/>
+                <field name="mock_reconciled_percentage" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <!-- Product Recall Action -->
+    <record id="pharma_recall_action" model="ir.actions.act_window">
+        <field name="name">Product Recalls</field>
+        <field name="res_model">pharma.recall</field>
+        <field name="view_mode">list,form,pivot</field>
+    </record>
+</odoo>
+

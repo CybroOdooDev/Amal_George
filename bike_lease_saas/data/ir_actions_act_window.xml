@@ -50,7 +50,7 @@
     <field name="res_model">fleet.vehicle</field>
     <field name="view_mode">kanban,list,form,pivot,graph</field>
     <field name="domain">[('vehicle_type', '=', 'bike')]</field>
-    <field name="context">{'default_vehicle_type': 'bike', 'bike_lease_readonly': True, 'studio': True}</field>
+    <field name="context">{'default_vehicle_type': 'bike', 'bike_lease_readonly': True}</field>
   </record>
 
   <record id="action_bikes_kanban_view" model="ir.actions.act_window.view">
@@ -59,7 +59,7 @@
     <field name="view_id" ref="view_fleet_vehicle_bike_kanban"/>
     <field name="act_window_id" ref="bikes_27d7695f-da5f-4714-8a0d-33597178054d"/>
   </record>
-  <record id="action_bike_lease_dashboard" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="action_bike_lease_dashboard" model="ir.actions.act_window">
     <field name="name">Dashboard</field>
     <field name="res_model">fleet.vehicle</field>
     <field name="view_mode">kanban,graph,pivot,list,form</field>
@@ -80,9 +80,9 @@
     <field name="res_model">fleet.vehicle.model</field>
     <field name="view_mode">list,form</field>
     <field name="domain">[('vehicle_type', '=', 'bike')]</field>
-    <field name="context">{'default_vehicle_type': 'bike', 'bike_lease_readonly': True, 'studio': True, 'search_default_groupby_brand': 1}</field>
+    <field name="context">{'default_vehicle_type': 'bike', 'bike_lease_readonly': True, 'search_default_groupby_brand': 1}</field>
   </record>
-  <record id="manufacturers_d44baa60-2720-4f2a-8c71-53a544f7890b" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="manufacturers_d44baa60-2720-4f2a-8c71-53a544f7890b" model="ir.actions.act_window">
     <field name="help"><![CDATA[<p class="o_view_nocontent_smiling_face">
                     This is your new action.
                 </p>
@@ -98,7 +98,7 @@
     <field name="res_model">fleet.vehicle.model.brand</field>
     <field name="view_mode">kanban,list,form</field>
   </record>
-  <record id="lease_plans_c293f381-610e-4d46-89fd-90935b09086b" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="lease_plans_c293f381-610e-4d46-89fd-90935b09086b" model="ir.actions.act_window">
     <field name="help"><![CDATA[<p class="o_view_nocontent_smiling_face">
                     This is your new action.
                 </p>
@@ -114,7 +114,7 @@
     <field name="res_model">x_lease_plans</field>
     <field name="view_mode">kanban,list,form,pivot,graph</field>
   </record>
-  <record id="lease_application_fc19b91c-a16c-450b-a56a-d0c01e865e87" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="lease_application_fc19b91c-a16c-450b-a56a-d0c01e865e87" model="ir.actions.act_window">
     <field name="help"><![CDATA[<p class="o_view_nocontent_smiling_face">
                     This is your new action.
                 </p>
@@ -130,7 +130,7 @@
     <field name="res_model">x_lease_application</field>
     <field name="view_mode">list,kanban,form,calendar</field>
   </record>
-  <record id="lease_contract_30a822ed-cae8-4326-93b7-b340d9ebce4d" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="lease_contract_30a822ed-cae8-4326-93b7-b340d9ebce4d" model="ir.actions.act_window">
     <field name="help"><![CDATA[<p class="o_view_nocontent_smiling_face">
                     This is your new action.
                 </p>
@@ -147,7 +147,7 @@
     <field name="view_mode">list,kanban,form,calendar</field>
   </record>
 
-  <record id="action_bike_applications" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="action_bike_applications" model="ir.actions.act_window">
     <field name="name">Lease Applications</field>
     <field name="res_model">x_lease_application</field>
     <field name="view_mode">list,kanban,form,calendar</field>
@@ -155,7 +155,7 @@
     <field name="context">{'default_x_studio_bike': active_id}</field>
   </record>
 
-  <record id="action_bike_contracts" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="action_bike_contracts" model="ir.actions.act_window">
     <field name="name">Lease Contracts</field>
     <field name="res_model">x_lease_contract</field>
     <field name="view_mode">list,kanban,form,calendar</field>
@@ -163,7 +163,7 @@
     <field name="context">{'default_x_studio_bike': active_id}</field>
   </record>
 
-  <record id="action_app_contracts" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="action_app_contracts" model="ir.actions.act_window">
     <field name="name">Lease Contracts</field>
     <field name="res_model">x_lease_contract</field>
     <field name="view_mode">list,kanban,form,calendar</field>
@@ -171,7 +171,7 @@
     <field name="context">{'default_x_studio_application_id': active_id}</field>
   </record>
 
-  <record id="action_plan_contracts" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="action_plan_contracts" model="ir.actions.act_window">
     <field name="name">Lease Contracts</field>
     <field name="res_model">x_lease_contract</field>
     <field name="view_mode">list,kanban,form,calendar</field>
@@ -179,7 +179,7 @@
     <field name="context">{'default_x_studio_lease_plan': active_id}</field>
   </record>
 
-  <record id="action_open_reject_wizard" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="action_open_reject_wizard" model="ir.actions.act_window">
     <field name="name">Reject Application</field>
     <field name="res_model">x_lease_application_reject_wizard</field>
     <field name="view_mode">form</field>
@@ -187,18 +187,18 @@
     <field name="context">{'default_x_studio_application_id': active_id}</field>
   </record>
 
-  <record id="action_rejection_reasons" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="action_rejection_reasons" model="ir.actions.act_window">
     <field name="name">Rejection Reasons</field>
     <field name="res_model">x_rejection_reason</field>
     <field name="view_mode">list,form</field>
   </record>
 
-  <record id="action_bike_model_bikes" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="action_bike_model_bikes" model="ir.actions.act_window">
     <field name="name">Bikes</field>
     <field name="res_model">fleet.vehicle</field>
     <field name="view_mode">kanban,list,form,pivot,graph</field>
     <field name="domain">[('vehicle_type', '=', 'bike'), ('model_id', '=', active_id)]</field>
-    <field name="context">{'default_model_id': active_id, 'default_vehicle_type': 'bike', 'studio': True}</field>
+    <field name="context">{'default_model_id': active_id, 'default_vehicle_type': 'bike'}</field>
   </record>
 
   <record id="action_bike_model_bikes_kanban_view" model="ir.actions.act_window.view">
@@ -208,7 +208,7 @@
     <field name="act_window_id" ref="action_bike_model_bikes"/>
   </record>
 
-  <record id="action_manufacturer_bike_models" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="action_manufacturer_bike_models" model="ir.actions.act_window">
     <field name="name">Bike Models</field>
     <field name="res_model">fleet.vehicle.model</field>
     <field name="view_mode">list,form</field>
@@ -226,19 +226,19 @@
     <field name="context">{'default_group_by': 'state'}</field>
   </record>
 
-  <record id="action_bike_maintenance_requests" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="action_bike_maintenance_requests" model="ir.actions.act_window">
     <field name="name">Bike Services</field>
     <field name="res_model">fleet.vehicle.log.services</field>
     <field name="view_mode">kanban,list,form</field>
     <field name="domain">[('vehicle_id', '=', active_id)]</field>
     <field name="context">{'default_vehicle_id': active_id, 'default_group_by': 'state'}</field>
   </record>
-  <record id="action_all_bike_maintenance_requests" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="action_all_bike_maintenance_requests" model="ir.actions.act_window">
     <field name="name">Bike Services</field>
     <field name="res_model">fleet.vehicle.log.services</field>
     <field name="view_mode">kanban,list,form</field>
     <field name="domain">[('vehicle_id.vehicle_type', '=', 'bike')]</field>
-    <field name="context">{'default_group_by': 'state', 'studio': True}</field>
+    <field name="context">{'default_group_by': 'state'}</field>
   </record>
 
   <record id="action_bike_lease_config_settings" model="ir.actions.act_window">
@@ -249,7 +249,7 @@
     <field name="context">{'module': 'bike_lease_saas', 'bin_size': False}</field>
   </record>
 
-  <record id="action_bike_issues" model="ir.actions.act_window" context="{'studio': True}">
+  <record id="action_bike_issues" model="ir.actions.act_window">
     <field name="name">Bike Inspection Issues</field>
     <field name="res_model">x_bike_issue</field>
     <field name="view_mode">list,form</field>

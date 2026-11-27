@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <odoo>
-  <record id="currency_bikes_23a9ad05-c7e5-4e7a-8eea-833b5bd1e476" model="ir.model.fields" context="{'studio': True}">
+  <record id="currency_bikes_23a9ad05-c7e5-4e7a-8eea-833b5bd1e476" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Currency</field>
@@ -9,7 +9,7 @@
     <field name="name">x_studio_currency_id</field>
     <field name="relation">res.currency</field>
   </record>
-  <record id="new_date_bikes_c82e2e0f-292c-496b-a215-914298f4011a" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_date_bikes_c82e2e0f-292c-496b-a215-914298f4011a" model="ir.model.fields">
     <field name="ttype">date</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Insurance Expiry</field>
@@ -18,7 +18,7 @@
     <field name="name">x_studio_insurance_expiry</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="new_date_bikes_075600f0-f01f-470b-9484-4d695dd85227" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_date_bikes_075600f0-f01f-470b-9484-4d695dd85227" model="ir.model.fields">
     <field name="ttype">date</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Registration Expiry</field>
@@ -27,7 +27,7 @@
     <field name="name">x_studio_registration_expiry</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="field_bikes_has_additional_charge" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_bikes_has_additional_charge" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Has Additional Daily Charge</field>
@@ -36,7 +36,7 @@
     <field name="name">x_studio_has_additional_charge</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="field_bikes_additional_daily_charge" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_bikes_additional_daily_charge" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="True"/>
     <field name="currency_field">x_studio_currency_id</field>
@@ -47,7 +47,7 @@
     <field name="on_delete" eval="False"/>
   </record>
 
-  <record id="notes_bike_models_5073e163-b9ed-4923-8c21-7c8d3c004c0e" model="ir.model.fields" context="{'studio': True}">
+  <record id="notes_bike_models_5073e163-b9ed-4923-8c21-7c8d3c004c0e" model="ir.model.fields">
     <field name="ttype">html</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Notes</field>
@@ -56,7 +56,7 @@
     <field name="name">x_studio_notes</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="currency_bike_models_862f87c0-92c1-44a1-b1c8-d195cf9c4540" model="ir.model.fields" context="{'studio': True}">
+  <record id="currency_bike_models_862f87c0-92c1-44a1-b1c8-d195cf9c4540" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Currency</field>
@@ -65,7 +65,7 @@
     <field name="name">x_studio_currency_id</field>
     <field name="relation">res.currency</field>
   </record>
-  <record id="value_bike_models_5832ca1c-39fb-43c2-b821-52f1934c2ee8" model="ir.model.fields" context="{'studio': True}">
+  <record id="value_bike_models_5832ca1c-39fb-43c2-b821-52f1934c2ee8" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Standard Price</field>
@@ -75,7 +75,7 @@
     <field name="on_delete" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
   </record>
-  <record id="image_bike_models_c92999be-7aca-4cb5-b8d5-2d0e2c7411b8" model="ir.model.fields" context="{'studio': True}">
+  <record id="image_bike_models_c92999be-7aca-4cb5-b8d5-2d0e2c7411b8" model="ir.model.fields">
     <field name="ttype">binary</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Image</field>
@@ -84,7 +84,7 @@
     <field name="name">x_studio_image</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="sequence_bike_models_30930649-2bdc-4c73-9766-027ce4abec75" model="ir.model.fields" context="{'studio': True}">
+  <record id="sequence_bike_models_30930649-2bdc-4c73-9766-027ce4abec75" model="ir.model.fields">
     <field name="ttype">integer</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Sequence</field>
@@ -93,7 +93,7 @@
     <field name="name">x_studio_sequence</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="new_selection_bike_m_5f982327-2262-4305-83c1-f42856164ab8" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_selection_bike_m_5f982327-2262-4305-83c1-f42856164ab8" model="ir.model.fields">
     <field name="ttype">selection</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Bike Type</field>
@@ -103,7 +103,7 @@
     <field name="on_delete" eval="False"/>
     <field name="selection">[('Scooter', 'Scooter'), ('Motorcycle', 'Motorcycle'), ('Electric Bike', 'Electric Bike'), ('Other', 'Other')]</field>
   </record>
-  <record id="new_selection_bike_m_b9fd3889-7120-483d-9a95-9510b705b527" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_selection_bike_m_b9fd3889-7120-483d-9a95-9510b705b527" model="ir.model.fields">
     <field name="ttype">selection</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Fuel Type</field>
@@ -113,7 +113,7 @@
     <field name="on_delete" eval="False"/>
     <field name="selection">[('Petrol', 'Petrol'), ('Electric', 'Electric'), ('Hybrid', 'Hybrid'), ('Other', 'Other')]</field>
   </record>
-  <record id="new_integer_bike_mod_63315aca-4fee-4528-b16c-1a3fed5d1198" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_integer_bike_mod_63315aca-4fee-4528-b16c-1a3fed5d1198" model="ir.model.fields">
     <field name="ttype">integer</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Engine Capacity (CC)</field>
@@ -123,7 +123,7 @@
     <field name="on_delete" eval="False"/>
   </record>
 
-  <record id="description_lease_pl_ca46e860-7f31-4c21-8ba0-638b0bc5b736" model="ir.model.fields" context="{'studio': True}">
+  <record id="description_lease_pl_ca46e860-7f31-4c21-8ba0-638b0bc5b736" model="ir.model.fields">
     <field name="ttype">char</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Plan Name</field>
@@ -134,7 +134,7 @@
     <field name="required" eval="True"/>
     <field name="translate">standard</field>
   </record>
-  <record id="active_lease_plans_f5ddd644-00cd-4e6d-8e69-0bcce59d84fc" model="ir.model.fields" context="{'studio': True}">
+  <record id="active_lease_plans_f5ddd644-00cd-4e6d-8e69-0bcce59d84fc" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Active</field>
@@ -143,7 +143,7 @@
     <field name="name">x_active</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="notes_lease_plans_b56da613-9dd6-41b9-a172-0e314de60775" model="ir.model.fields" context="{'studio': True}">
+  <record id="notes_lease_plans_b56da613-9dd6-41b9-a172-0e314de60775" model="ir.model.fields">
     <field name="ttype">html</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Notes</field>
@@ -152,7 +152,7 @@
     <field name="name">x_studio_notes</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="currency_lease_plans_73d55607-1acf-4a82-a8fa-2029ea1a23a5" model="ir.model.fields" context="{'studio': True}">
+  <record id="currency_lease_plans_73d55607-1acf-4a82-a8fa-2029ea1a23a5" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Currency</field>
@@ -161,7 +161,7 @@
     <field name="name">x_studio_currency_id</field>
     <field name="relation">res.currency</field>
   </record>
-  <record id="value_lease_plans_e72f8d21-95ec-400f-a829-7339f685232a" model="ir.model.fields" context="{'studio': True}">
+  <record id="value_lease_plans_e72f8d21-95ec-400f-a829-7339f685232a" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Lease Amount</field>
@@ -171,7 +171,7 @@
     <field name="on_delete" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
   </record>
-  <record id="sequence_lease_plans_12649831-3703-4563-ac1d-ced576372f40" model="ir.model.fields" context="{'studio': True}">
+  <record id="sequence_lease_plans_12649831-3703-4563-ac1d-ced576372f40" model="ir.model.fields">
     <field name="ttype">integer</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Sequence</field>
@@ -180,7 +180,7 @@
     <field name="name">x_studio_sequence</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="new_integer_lease_pl_dcb0cded-7eb4-4f19-8131-1bb089d84c3b" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_integer_lease_pl_dcb0cded-7eb4-4f19-8131-1bb089d84c3b" model="ir.model.fields">
     <field name="ttype">integer</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Lease Duration</field>
@@ -189,7 +189,7 @@
     <field name="name">x_studio_lease_duration</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="new_selection_lease__aa0e4877-5082-4275-a39e-afacb5626eb7" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_selection_lease__aa0e4877-5082-4275-a39e-afacb5626eb7" model="ir.model.fields">
     <field name="ttype">selection</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Duration Unit</field>
@@ -199,7 +199,7 @@
     <field name="on_delete" eval="False"/>
     <field name="selection">[('Days', 'Days'), ('Weeks', 'Weeks'), ('Months', 'Months'), ('Years', 'Years')]</field>
   </record>
-  <record id="new_selection_lease__28bbb242-c5e3-4bb6-a054-2b51c607b023" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_selection_lease__28bbb242-c5e3-4bb6-a054-2b51c607b023" model="ir.model.fields">
     <field name="ttype">selection</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Payment Frequency</field>
@@ -209,7 +209,7 @@
     <field name="on_delete" eval="False"/>
     <field name="selection">[('Daily', 'Daily'), ('Weekly', 'Weekly'), ('Monthly', 'Monthly'), ('Quarterly', 'Quarterly'), ('Yearly', 'Yearly')]</field>
   </record>
-  <record id="new_monetary_lease_p_c9df29cf-be27-484f-b032-0a9b713703f0" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_monetary_lease_p_c9df29cf-be27-484f-b032-0a9b713703f0" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Security Deposit</field>
@@ -219,7 +219,7 @@
     <field name="on_delete" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
   </record>
-  <record id="new_monetary_lease_p_4c087d62-124a-4257-a4ef-34bba45f01c1" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_monetary_lease_p_4c087d62-124a-4257-a4ef-34bba45f01c1" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Late Fee Amount</field>
@@ -229,7 +229,7 @@
     <field name="on_delete" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
   </record>
-  <record id="new_multiline_text_l_50fc1010-b113-478a-b486-9be8a0b47474" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_multiline_text_l_50fc1010-b113-478a-b486-9be8a0b47474" model="ir.model.fields">
     <field name="ttype">text</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Description</field>
@@ -238,7 +238,7 @@
     <field name="name">x_studio_description</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="new_selection_lease__85139632-eaf8-47d4-b565-481c222da57a" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_selection_lease__85139632-eaf8-47d4-b565-481c222da57a" model="ir.model.fields">
     <field name="ttype">selection</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Late Fee Type</field>
@@ -248,7 +248,7 @@
     <field name="on_delete" eval="False"/>
     <field name="selection">[('Fixed Amount', 'Fixed Amount'), ('Percentage', 'Percentage')]</field>
   </record>
-  <record id="new_integer_lease_pl_93e08466-9ddf-4635-b8e3-c0ec449253d8" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_integer_lease_pl_93e08466-9ddf-4635-b8e3-c0ec449253d8" model="ir.model.fields">
     <field name="ttype">integer</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Late Fee Percentage</field>
@@ -257,7 +257,7 @@
     <field name="name">x_studio_late_fee_percentage</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="description_lease_ap_9b7c0c59-87ac-4818-bcc3-7f6923bd5370" model="ir.model.fields" context="{'studio': True}">
+  <record id="description_lease_ap_9b7c0c59-87ac-4818-bcc3-7f6923bd5370" model="ir.model.fields">
     <field name="ttype">char</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Application Number</field>
@@ -269,7 +269,7 @@
     <field name="required" eval="False"/>
     <field name="translate">standard</field>
   </record>
-  <record id="active_lease_applica_748d1ee8-86a7-4cd4-bf81-6f2536023526" model="ir.model.fields" context="{'studio': True}">
+  <record id="active_lease_applica_748d1ee8-86a7-4cd4-bf81-6f2536023526" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Active</field>
@@ -278,7 +278,7 @@
     <field name="name">x_active</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="contact_lease_applic_281736cc-55aa-4118-885c-24e8cdf90239" model="ir.model.fields" context="{'studio': True}">
+  <record id="contact_lease_applic_281736cc-55aa-4118-885c-24e8cdf90239" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Customer</field>
@@ -287,7 +287,7 @@
     <field name="name">x_studio_partner_id</field>
     <field name="relation">res.partner</field>
   </record>
-  <record id="phone_lease_applicat_3beda29a-5514-4e1b-b355-be7696d1bd9a" model="ir.model.fields" context="{'studio': True}">
+  <record id="phone_lease_applicat_3beda29a-5514-4e1b-b355-be7696d1bd9a" model="ir.model.fields">
     <field name="ttype">char</field>
     <field name="related">x_studio_partner_id.phone</field>
     <field name="field_description">Phone</field>
@@ -296,7 +296,7 @@
     <field name="name">x_studio_partner_phone</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="email_lease_applicat_433b84d2-43bf-43f8-ae0e-3ae8fb533bf9" model="ir.model.fields" context="{'studio': True}">
+  <record id="email_lease_applicat_433b84d2-43bf-43f8-ae0e-3ae8fb533bf9" model="ir.model.fields">
     <field name="ttype">char</field>
     <field name="related">x_studio_partner_id.email</field>
     <field name="field_description">Email</field>
@@ -305,7 +305,7 @@
     <field name="name">x_studio_partner_email</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="notes_lease_applicat_91ada5b2-ea3e-4ca9-8319-8cb2a6cb41a1" model="ir.model.fields" context="{'studio': True}">
+  <record id="notes_lease_applicat_91ada5b2-ea3e-4ca9-8319-8cb2a6cb41a1" model="ir.model.fields">
     <field name="ttype">html</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Notes</field>
@@ -314,7 +314,7 @@
     <field name="name">x_studio_notes</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="date_lease_applicati_1a55060c-9869-4c56-8126-a801b6523863" model="ir.model.fields" context="{'studio': True}">
+  <record id="date_lease_applicati_1a55060c-9869-4c56-8126-a801b6523863" model="ir.model.fields">
     <field name="ttype">date</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Application Date</field>
@@ -326,7 +326,7 @@
     <field name="required" eval="False"/>
   </record>
 
-  <record id="new_many2one_lease_app_bike_model" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_many2one_lease_app_bike_model" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Bike Model</field>
@@ -337,7 +337,7 @@
     <field name="required" eval="True"/>
     <field name="on_delete">restrict</field>
   </record>
-  <record id="new_many2one_lease_a_12fadf3b-6c76-410a-92a3-910b8cfcb59d" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_many2one_lease_a_12fadf3b-6c76-410a-92a3-910b8cfcb59d" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Bike</field>
@@ -347,7 +347,7 @@
     <field name="relation">fleet.vehicle</field>
     <field name="required" eval="False"/>
   </record>
-  <record id="new_many2one_lease_a_d0ea8d85-aa4e-436c-b7b1-f887cd0aa3fc" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_many2one_lease_a_d0ea8d85-aa4e-436c-b7b1-f887cd0aa3fc" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Lease Plan</field>
@@ -358,7 +358,7 @@
     <field name="required" eval="True"/>
     <field name="on_delete">restrict</field>
   </record>
-  <record id="new_date_lease_appli_c2283ab3-946e-4a0b-bc2d-01f0125e0341" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_date_lease_appli_c2283ab3-946e-4a0b-bc2d-01f0125e0341" model="ir.model.fields">
     <field name="ttype">date</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Lease Start Date</field>
@@ -367,7 +367,7 @@
     <field name="name">x_studio_lease_start_date</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="new_file_lease_appli_fab623e3-2550-442b-9ac7-692dd5e177b2" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_file_lease_appli_fab623e3-2550-442b-9ac7-692dd5e177b2" model="ir.model.fields">
     <field name="ttype">binary</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Customer Documents</field>
@@ -376,7 +376,7 @@
     <field name="name">x_studio_customer_documents</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="filename_for_x_studi_5c0e6661-2a50-455c-ba19-416ba164770f" model="ir.model.fields" context="{'studio': True}">
+  <record id="filename_for_x_studi_5c0e6661-2a50-455c-ba19-416ba164770f" model="ir.model.fields">
     <field name="ttype">char</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Filename for x_studio_binary_1</field>
@@ -385,7 +385,7 @@
     <field name="name">x_studio_customer_documents_filename</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="new_multiline_text_l_761d88a2-34de-4ba6-8c9b-c4d65fae6ab9" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_multiline_text_l_761d88a2-34de-4ba6-8c9b-c4d65fae6ab9" model="ir.model.fields">
     <field name="ttype">text</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Reason</field>
@@ -394,7 +394,7 @@
     <field name="name">x_studio_reason</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="contract_lease_application_5e6f7a8b-9c0d-1e2f-3a4b-5c6d7e8f9a0b" model="ir.model.fields" context="{'studio': True}">
+  <record id="contract_lease_application_5e6f7a8b-9c0d-1e2f-3a4b-5c6d7e8f9a0b" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Lease Contract</field>
@@ -405,7 +405,7 @@
     <field name="readonly" eval="True"/>
     <field name="relation">x_lease_contract</field>
   </record>
-  <record id="description_lease_co_fa8904ac-827a-418d-81f3-9fd4816ee8e1" model="ir.model.fields" context="{'studio': True}">
+  <record id="description_lease_co_fa8904ac-827a-418d-81f3-9fd4816ee8e1" model="ir.model.fields">
     <field name="ttype">char</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Contract Number</field>
@@ -417,7 +417,7 @@
     <field name="required" eval="False"/>
     <field name="translate">standard</field>
   </record>
-  <record id="active_lease_contrac_df99e773-cc10-4218-ad90-7fb3547d7db5" model="ir.model.fields" context="{'studio': True}">
+  <record id="active_lease_contrac_df99e773-cc10-4218-ad90-7fb3547d7db5" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Active</field>
@@ -426,7 +426,7 @@
     <field name="name">x_active</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="contact_lease_contra_a1d559f0-d722-4672-840d-0a2ede78cd41" model="ir.model.fields" context="{'studio': True}">
+  <record id="contact_lease_contra_a1d559f0-d722-4672-840d-0a2ede78cd41" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Customer</field>
@@ -435,7 +435,7 @@
     <field name="name">x_studio_partner_id</field>
     <field name="relation">res.partner</field>
   </record>
-  <record id="phone_lease_contract_88a3a7c4-1848-479a-86ea-d5cc2b5fa7e2" model="ir.model.fields" context="{'studio': True}">
+  <record id="phone_lease_contract_88a3a7c4-1848-479a-86ea-d5cc2b5fa7e2" model="ir.model.fields">
     <field name="ttype">char</field>
     <field name="related">x_studio_partner_id.phone</field>
     <field name="field_description">Phone</field>
@@ -444,7 +444,7 @@
     <field name="name">x_studio_partner_phone</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="email_lease_contract_3bb080aa-3609-4326-b745-b1a60ca8e02c" model="ir.model.fields" context="{'studio': True}">
+  <record id="email_lease_contract_3bb080aa-3609-4326-b745-b1a60ca8e02c" model="ir.model.fields">
     <field name="ttype">char</field>
     <field name="related">x_studio_partner_id.email</field>
     <field name="field_description">Email</field>
@@ -453,7 +453,7 @@
     <field name="name">x_studio_partner_email</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="notes_lease_contract_89cb6b0d-07a5-419c-bcca-1f08d49e7b08" model="ir.model.fields" context="{'studio': True}">
+  <record id="notes_lease_contract_89cb6b0d-07a5-419c-bcca-1f08d49e7b08" model="ir.model.fields">
     <field name="ttype">html</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Notes</field>
@@ -462,7 +462,7 @@
     <field name="name">x_studio_notes</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="date_lease_contract_0095c1b4-cc8b-4017-bc58-ef934a97e560" model="ir.model.fields" context="{'studio': True}">
+  <record id="date_lease_contract_0095c1b4-cc8b-4017-bc58-ef934a97e560" model="ir.model.fields">
     <field name="ttype">date</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Start Date</field>
@@ -472,7 +472,7 @@
     <field name="on_delete" eval="False"/>
   </record>
 
-  <record id="new_many2one_lease_contract_bike_model" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_many2one_lease_contract_bike_model" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Vehicle Model</field>
@@ -482,7 +482,7 @@
     <field name="relation">fleet.vehicle.model</field>
     <field name="on_delete">restrict</field>
   </record>
-  <record id="new_many2one_lease_c_eba717d9-c76a-455d-a6ee-da544282bbc0" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_many2one_lease_c_eba717d9-c76a-455d-a6ee-da544282bbc0" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Bike</field>
@@ -491,7 +491,7 @@
     <field name="name">x_studio_bike</field>
     <field name="relation">fleet.vehicle</field>
   </record>
-  <record id="new_many2one_lease_c_d04e1ccf-df21-4097-84ff-2df537b7a940" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_many2one_lease_c_d04e1ccf-df21-4097-84ff-2df537b7a940" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Lease Plan</field>
@@ -500,7 +500,7 @@
     <field name="name">x_studio_lease_plan</field>
     <field name="relation">x_lease_plans</field>
   </record>
-  <record id="new_date_lease_contr_7fcee175-6c2d-43ac-bf19-72678de73045" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_date_lease_contr_7fcee175-6c2d-43ac-bf19-72678de73045" model="ir.model.fields">
     <field name="ttype">date</field>
     <field name="copied" eval="True"/>
     <field name="field_description">End Date</field>
@@ -509,7 +509,7 @@
     <field name="name">x_studio_end_date</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="new_selection_lease__b1f5089d-0437-4de7-a183-717b39f25ba3" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_selection_lease__b1f5089d-0437-4de7-a183-717b39f25ba3" model="ir.model.fields">
     <field name="ttype">selection</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Status</field>
@@ -520,7 +520,7 @@
     <field name="readonly" eval="True"/>
     <field name="selection">[('Draft', 'Draft'), ('Active', 'Active'), ('Completed', 'Completed'), ('Terminated', 'Terminated'), ('Cancelled', 'Cancelled')]</field>
   </record>
-  <record id="new_selection_lease__418bc697-7ff8-4951-b06c-ed6a4035a5d2" model="ir.model.fields" context="{'studio': True}">
+  <record id="new_selection_lease__418bc697-7ff8-4951-b06c-ed6a4035a5d2" model="ir.model.fields">
     <field name="ttype">selection</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Status</field>
@@ -531,7 +531,7 @@
     <field name="readonly" eval="True"/>
     <field name="selection">[('Draft', 'Draft'), ('Submitted', 'Submitted'), ('Approved', 'Approved'), ('Rejected', 'Rejected'), ('Cancelled', 'Cancelled')]</field>
   </record>
-  <record id="application_lease_contract_9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d" model="ir.model.fields" context="{'studio': True}">
+  <record id="application_lease_contract_9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Lease Application</field>
@@ -542,7 +542,7 @@
     <field name="readonly" eval="True"/>
     <field name="relation">x_lease_application</field>
   </record>
-  <record id="field_reject_wizard_reason" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_reject_wizard_reason" model="ir.model.fields">
     <field name="ttype">text</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Rejection Reason</field>
@@ -552,7 +552,7 @@
     <field name="on_delete" eval="False"/>
     <field name="required" eval="False"/>
   </record>
-  <record id="field_reject_wizard_app_id" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_reject_wizard_app_id" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Application</field>
@@ -562,7 +562,7 @@
     <field name="on_delete">cascade</field>
     <field name="relation">x_lease_application</field>
   </record>
-  <record id="field_rejection_reason_name" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_rejection_reason_name" model="ir.model.fields">
     <field name="ttype">char</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Reason</field>
@@ -572,7 +572,7 @@
     <field name="on_delete" eval="False"/>
     <field name="required" eval="True"/>
   </record>
-  <record id="field_lease_app_rejection_reasons" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_app_rejection_reasons" model="ir.model.fields">
     <field name="ttype">many2many</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Rejection Reasons</field>
@@ -582,7 +582,7 @@
     <field name="relation">x_rejection_reason</field>
     <field name="readonly" eval="True"/>
   </record>
-  <record id="field_reject_wizard_reasons" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_reject_wizard_reasons" model="ir.model.fields">
     <field name="ttype">many2many</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Rejection Reasons</field>
@@ -594,7 +594,7 @@
   </record>
 
   <!-- Fields for x_lease_installment -->
-  <record id="field_installment_name" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_installment_name" model="ir.model.fields">
     <field name="ttype">char</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Reference</field>
@@ -603,7 +603,7 @@
     <field name="name">x_name</field>
     <field name="required" eval="True"/>
   </record>
-  <record id="field_installment_contract" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_installment_contract" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Lease Contract</field>
@@ -614,7 +614,7 @@
     <field name="relation">x_lease_contract</field>
     <field name="required" eval="True"/>
   </record>
-  <record id="field_installment_date" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_installment_date" model="ir.model.fields">
     <field name="ttype">date</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Due Date</field>
@@ -623,7 +623,7 @@
     <field name="name">x_studio_date</field>
     <field name="required" eval="True"/>
   </record>
-  <record id="field_installment_currency" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_installment_currency" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Currency</field>
@@ -632,7 +632,7 @@
     <field name="name">x_studio_currency_id</field>
     <field name="relation">res.currency</field>
   </record>
-  <record id="field_installment_amount" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_installment_amount" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Amount</field>
@@ -641,7 +641,7 @@
     <field name="name">x_studio_amount</field>
     <field name="currency_field">x_studio_currency_id</field>
   </record>
-  <record id="field_installment_status" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_installment_status" model="ir.model.fields">
     <field name="ttype">selection</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Status</field>
@@ -650,7 +650,7 @@
     <field name="name">x_studio_status</field>
     <field name="selection">[('Draft', 'Draft'), ('Invoiced', 'Invoiced'), ('Paid', 'Paid')]</field>
   </record>
-  <record id="field_installment_invoice" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_installment_invoice" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Customer Invoice</field>
@@ -660,7 +660,7 @@
     <field name="on_delete">set null</field>
     <field name="relation">account.move</field>
   </record>
-  <record id="field_installment_payment_state" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_installment_payment_state" model="ir.model.fields">
     <field name="ttype">selection</field>
     <field name="copied" eval="False"/>
     <field name="related">x_studio_invoice_id.payment_state</field>
@@ -672,7 +672,7 @@
     <field name="selection">[('not_paid', 'Not Paid'), ('in_payment', 'In Payment'), ('paid', 'Paid'), ('partial', 'Partially Paid'), ('reversed', 'Reversed'), ('blocked', 'Blocked')]</field>
     <field name="store" eval="False"/>
   </record>
-  <record id="field_installment_is_overdue" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_installment_is_overdue" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Is Overdue</field>
@@ -685,7 +685,7 @@
     is_paid = rec.x_studio_payment_state in ('paid', 'in_payment')
     rec['x_studio_is_overdue'] = bool(rec.x_studio_date and rec.x_studio_date < datetime.date.today() and not is_paid)]]></field>
   </record>
-  <record id="field_installment_late_fee_amount" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_installment_late_fee_amount" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
@@ -743,7 +743,7 @@
             fee = (rec.x_studio_amount or 0.0) * ((plan.x_studio_late_fee_percentage or 0.0) / 100.0)
     rec['x_studio_late_fee_amount'] = fee]]></field>
   </record>
-  <record id="field_installment_additional_daily_charge" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_installment_additional_daily_charge" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="True"/>
     <field name="currency_field">x_studio_currency_id</field>
@@ -753,7 +753,7 @@
     <field name="name">x_studio_additional_daily_charge</field>
     <field name="on_delete" eval="False"/>
   </record>
-  <record id="field_installment_total_amount" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_installment_total_amount" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
@@ -768,7 +768,7 @@
   </record>
 
   <!-- Deposit Invoice fields and computed fields on x_lease_contract -->
-  <record id="field_lease_contract_deposit_invoice" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_deposit_invoice" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Deposit Invoice</field>
@@ -778,7 +778,7 @@
     <field name="on_delete">set null</field>
     <field name="relation">account.move</field>
   </record>
-  <record id="field_lease_contract_deposit_paid" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_deposit_paid" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Deposit Paid</field>
@@ -791,7 +791,7 @@
     inv = rec.x_studio_deposit_invoice_id
     rec['x_studio_deposit_paid'] = bool(inv and inv.payment_state in ('paid', 'in_payment'))]]></field>
   </record>
-  <record id="field_lease_contract_has_draft_installments" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_has_draft_installments" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Has Draft Installments</field>
@@ -804,7 +804,7 @@
     drafts = rec.x_studio_installment_ids.filtered(lambda i: i.x_studio_status == 'Draft')
     rec['x_studio_has_draft_installments'] = bool(drafts)]]></field>
   </record>
-  <record id="field_lease_contract_all_invoices_paid" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_all_invoices_paid" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="False"/>
     <field name="field_description">All Invoices Paid</field>
@@ -823,7 +823,7 @@
     unpaid_invs = invoices.filtered(lambda inv: inv.payment_state not in ('paid', 'in_payment'))
     rec['x_studio_all_invoices_paid'] = bool(invoices and not has_draft_inst and not unpaid_invs)]]></field>
   </record>
-  <record id="field_lease_contract_installments" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_installments" model="ir.model.fields">
     <field name="ttype">one2many</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Installment Schedule</field>
@@ -834,7 +834,7 @@
     <field name="relation">x_lease_installment</field>
     <field name="relation_field">x_studio_contract_id</field>
   </record>
-  <record id="field_lease_contract_currency" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_currency" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Currency</field>
@@ -843,7 +843,7 @@
     <field name="name">x_studio_currency_id</field>
     <field name="relation">res.currency</field>
   </record>
-  <record id="field_lease_contract_bike_returned" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_bike_returned" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Bike Returned &amp; Inspected</field>
@@ -852,7 +852,7 @@
     <field name="name">x_studio_bike_returned</field>
     <field name="readonly" eval="True"/>
   </record>
-  <record id="field_lease_contract_repair_charge" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_repair_charge" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
@@ -861,7 +861,7 @@
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="name">x_studio_repair_charge</field>
   </record>
-  <record id="field_lease_contract_refund_amount" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_refund_amount" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
@@ -876,7 +876,7 @@
     repair = rec.x_studio_repair_charge or 0.0
     rec['x_studio_refund_amount'] = max(0.0, dep - repair)]]></field>
   </record>
-  <record id="field_lease_contract_extra_charge" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_extra_charge" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
@@ -891,7 +891,7 @@
     repair = rec.x_studio_repair_charge or 0.0
     rec['x_studio_extra_charge'] = max(0.0, repair - dep)]]></field>
   </record>
-  <record id="field_lease_contract_return_invoice" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_return_invoice" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Return Settlement Document</field>
@@ -901,7 +901,7 @@
     <field name="on_delete">set null</field>
     <field name="relation">account.move</field>
   </record>
-  <record id="field_lease_contract_invoice_count" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_invoice_count" model="ir.model.fields">
     <field name="ttype">integer</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Invoices Count</field>
@@ -918,7 +918,7 @@
         invoices |= rec.x_studio_return_invoice_id
     rec['x_studio_invoice_count'] = len(invoices)]]></field>
   </record>
-  <record id="field_lease_contract_all_installments_invoiced" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_all_installments_invoiced" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="False"/>
     <field name="field_description">All Installments Invoiced</field>
@@ -931,7 +931,7 @@
     insts = rec.x_studio_installment_ids
     rec['x_studio_all_installments_invoiced'] = bool(insts) and not any(i.x_studio_status == 'Draft' for i in insts)]]></field>
   </record>
-  <record id="field_lease_contract_pending_termination" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_pending_termination" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Pending Termination</field>
@@ -939,7 +939,7 @@
     <field name="model_id" ref="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83"/>
     <field name="name">x_studio_pending_termination</field>
   </record>
-  <record id="field_lease_contract_total_contract_amount" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_total_contract_amount" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
@@ -954,7 +954,7 @@
     dep = rec.x_studio_lease_plan.x_studio_security_deposit if rec.x_studio_lease_plan else 0.0
     rec['x_studio_total_contract_amount'] = inst_sum + dep]]></field>
   </record>
-  <record id="field_lease_contract_total_paid_amount" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_total_paid_amount" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
@@ -973,7 +973,7 @@
     paid_dep = dep if rec.x_studio_deposit_paid else 0.0
     rec['x_studio_total_paid_amount'] = paid_inst_sum + paid_dep]]></field>
   </record>
-  <record id="field_lease_contract_total_due_amount" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_total_due_amount" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
@@ -988,7 +988,7 @@
     paid = rec.x_studio_total_paid_amount or 0.0
     rec['x_studio_total_due_amount'] = max(0.0, tot - paid)]]></field>
   </record>
-  <record id="field_bike_issue_name" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_bike_issue_name" model="ir.model.fields">
     <field name="ttype">char</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Issue Description</field>
@@ -997,7 +997,7 @@
     <field name="name">x_name</field>
     <field name="required" eval="True"/>
   </record>
-  <record id="field_lease_contract_issue_ids" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_issue_ids" model="ir.model.fields">
     <field name="ttype">many2many</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Issues Found</field>
@@ -1006,7 +1006,7 @@
     <field name="name">x_studio_issue_ids</field>
     <field name="relation">x_bike_issue</field>
   </record>
-  <record id="field_wizard_contract" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_wizard_contract" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Contract</field>
@@ -1015,7 +1015,7 @@
     <field name="name">x_studio_contract_id</field>
     <field name="relation">x_lease_contract</field>
   </record>
-  <record id="field_wizard_bike_returned" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_wizard_bike_returned" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Bike Returned &amp; Inspected</field>
@@ -1023,7 +1023,7 @@
     <field name="model_id" ref="model_bike_return_wizard"/>
     <field name="name">x_studio_bike_returned</field>
   </record>
-  <record id="field_wizard_issue_ids" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_wizard_issue_ids" model="ir.model.fields">
     <field name="ttype">many2many</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Issues Found</field>
@@ -1032,7 +1032,7 @@
     <field name="name">x_studio_issue_ids</field>
     <field name="relation">x_bike_issue</field>
   </record>
-  <record id="field_wizard_currency" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_wizard_currency" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Currency</field>
@@ -1041,7 +1041,7 @@
     <field name="name">x_studio_currency_id</field>
     <field name="relation">res.currency</field>
   </record>
-  <record id="field_wizard_repair_charge" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_wizard_repair_charge" model="ir.model.fields">
     <field name="ttype">monetary</field>
     <field name="copied" eval="False"/>
     <field name="currency_field">x_studio_currency_id</field>
@@ -1050,7 +1050,7 @@
     <field name="model_id" ref="model_bike_return_wizard"/>
     <field name="name">x_studio_repair_charge</field>
   </record>
-  <record id="field_wizard_service_needed" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_wizard_service_needed" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Service Needed</field>
@@ -1058,7 +1058,7 @@
     <field name="model_id" ref="model_bike_return_wizard"/>
     <field name="name">x_studio_service_needed</field>
   </record>
-  <record id="field_lease_contract_service_needed" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_lease_contract_service_needed" model="ir.model.fields">
     <field name="ttype">boolean</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Service Needed</field>
@@ -1067,7 +1067,7 @@
     <field name="name">x_studio_service_needed</field>
     <field name="readonly" eval="True"/>
   </record>
-  <record id="field_bikes_maintenance_count" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_bikes_maintenance_count" model="ir.model.fields">
     <field name="ttype">integer</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Maintenance Count</field>
@@ -1081,7 +1081,7 @@
   </record>
 
   <!-- res.company persistent fields for Bike Lease Settings -->
-  <record id="field_company_default_bike_state" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_company_default_bike_state" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Default Bike Vehicle Stage</field>
@@ -1091,7 +1091,7 @@
     <field name="relation">fleet.vehicle.state</field>
   </record>
 
-  <record id="field_company_bike_state_ids" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_company_bike_state_ids" model="ir.model.fields">
     <field name="ttype">many2many</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Allowed Bike Vehicle Stages</field>
@@ -1105,7 +1105,7 @@
   </record>
 
   <!-- res.config.settings related fields pointing to company_id -->
-  <record id="field_config_default_bike_state" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_config_default_bike_state" model="ir.model.fields">
     <field name="ttype">many2one</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Default Bike Vehicle Stage</field>
@@ -1117,7 +1117,7 @@
     <field name="readonly" eval="False"/>
   </record>
 
-  <record id="field_config_bike_state_ids" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_config_bike_state_ids" model="ir.model.fields">
     <field name="ttype">many2many</field>
     <field name="copied" eval="True"/>
     <field name="field_description">Allowed Bike Vehicle Stages</field>
@@ -1130,7 +1130,7 @@
   </record>
 
   <!-- fleet.vehicle company-related allowed bike states computed field with fallback -->
-  <record id="field_fleet_vehicle_company_bike_state_ids" model="ir.model.fields" context="{'studio': True}">
+  <record id="field_fleet_vehicle_company_bike_state_ids" model="ir.model.fields">
     <field name="ttype">many2many</field>
     <field name="copied" eval="False"/>
     <field name="field_description">Company Allowed Bike States</field>

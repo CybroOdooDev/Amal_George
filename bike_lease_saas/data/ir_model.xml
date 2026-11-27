@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <odoo>
-  <record id="lease_plans_428a3ea2-6fcc-4987-a4a0-7fb7708060e6" model="ir.model" context="{'studio': True}">
+  <record id="lease_plans_428a3ea2-6fcc-4987-a4a0-7fb7708060e6" model="ir.model">
     <field name="info"><![CDATA[ Main super-class for regular database-persisted Odoo models.
 
     Odoo models are created by inheriting from this class::
@@ -22,7 +22,7 @@
     <field name="definition">UNIQUE(x_name)</field>
     <field name="message">The Plan Name must be unique!</field>
   </record>
-  <record id="lease_application_036d2453-d3be-4130-a107-33eec67d96b0" model="ir.model" context="{'studio': True}">
+  <record id="lease_application_036d2453-d3be-4130-a107-33eec67d96b0" model="ir.model">
     <field name="model">x_lease_application</field>
     <field name="name">Lease Application</field>
     <field name="is_mail_thread" eval="True"/>
@@ -36,7 +36,7 @@
     <field name="definition">UNIQUE(x_name)</field>
     <field name="message">The Application Number must be unique!</field>
   </record>
-  <record id="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83" model="ir.model" context="{'studio': True}">
+  <record id="lease_contract_a5608d51-ff1f-40d6-998a-a44c6141fb83" model="ir.model">
     <field name="model">x_lease_contract</field>
     <field name="name">Lease Contract</field>
     <field name="is_mail_thread" eval="True"/>
@@ -50,25 +50,25 @@
     <field name="definition">UNIQUE(x_name)</field>
     <field name="message">The Contract Number must be unique!</field>
   </record>
-  <record id="model_lease_app_reject_wizard" model="ir.model" context="{'studio': True}">
+  <record id="model_lease_app_reject_wizard" model="ir.model">
     <field name="model">x_lease_application_reject_wizard</field>
     <field name="name">Reject Application Wizard</field>
     <field name="transient" eval="True"/>
   </record>
-  <record id="model_rejection_reason" model="ir.model" context="{'studio': True}">
+  <record id="model_rejection_reason" model="ir.model">
     <field name="model">x_rejection_reason</field>
     <field name="name">Rejection Reason</field>
   </record>
-  <record id="model_lease_installment" model="ir.model" context="{'studio': True}">
+  <record id="model_lease_installment" model="ir.model">
     <field name="model">x_lease_installment</field>
     <field name="name">Lease Installment</field>
   </record>
-  <record id="model_bike_return_wizard" model="ir.model" context="{'studio': True}">
+  <record id="model_bike_return_wizard" model="ir.model">
     <field name="model">x_bike_return_wizard</field>
     <field name="name">Bike Return &amp; Inspection Wizard</field>
     <field name="transient" eval="True"/>
   </record>
-  <record id="model_bike_issue" model="ir.model" context="{'studio': True}">
+  <record id="model_bike_issue" model="ir.model">
     <field name="model">x_bike_issue</field>
     <field name="name">Bike Inspection Issue</field>
   </record>

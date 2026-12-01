@@ -91,6 +91,10 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
         complaint.action_close()
         self.assertEqual(complaint.state, 'closed')
         self.assertEqual(complaint.reply_date, date.today())
+        self.assertTrue(
+            any('Isolated transit scuff.' in (m.body or '') for m in complaint.message_ids),
+            "Customer reply email body must be recorded in chatter.",
+        )
 
     def test_mail_alias_message_new(self):
         """Incoming alias email creates draft complaint and matches sender."""
@@ -102,4 +106,94 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
         self.assertEqual(complaint.state, 'new')
         self.assertEqual(complaint.source, 'email')
         self.assertEqual(complaint.partner_id, self.customer)
+
+    def test_picking_onchange_populates_customer_and_filters_items(self):
+        """Selecting a delivery order auto-selects customer and filters product/lots."""
+        delivery = self.create_outgoing_delivery(self.tablet, self.released_lot, qty=25.0)
+        complaint = self.env['pharma.complaint'].new({
+            'picking_id': delivery.id,
+            'description': 'Delivery-linked complaint test',
+        })
+        complaint._onchange_picking_id()
+        self.assertEqual(complaint.partner_id, self.customer)
+        self.assertEqual(complaint.product_id, self.tablet)
+        self.assertEqual(complaint.lot_id, self.released_lot)
+        self.assertEqual(complaint.allowed_product_ids._origin, self.tablet)
+        self.assertEqual(complaint.allowed_lot_ids._origin, self.released_lot)
+
+    def test_complaint_validations(self):
+        """Future received_date and mismatched delivery/product/lot raise ValidationError."""
+        delivery = self.create_outgoing_delivery(self.tablet, self.released_lot, qty=10.0)
+        other_partner = self.env['res.partner'].create({'name': 'Other Pharmacy'})
+        with self.assertRaises(ValidationError):
+            self.env['pharma.complaint'].create({
+                'partner_id': self.customer.id,
+                'picking_id': delivery.id,
+                'received_date': date.today() + timedelta(days=2),
+                'description': 'Future date test',
+            })
+        with self.assertRaises(ValidationError):
+            self.env['pharma.complaint'].create({
+                'partner_id': other_partner.id,
+                'picking_id': delivery.id,
+                'description': 'Wrong partner test',
+            })
+        with self.assertRaises(ValidationError):
+            self.env['pharma.complaint'].create({
+                'partner_id': self.customer.id,
+                'picking_id': delivery.id,
+                'lot_id': self.near_expiry_lot.id,
+                'description': 'Wrong lot for delivery test',
+            })
+
+    def test_complaint_deviation_release_moves_to_storage_class_location(self):
+        """Closing a customer_complaint deviation as Release moves held stock to storage class."""
+        ambient_cat = self.env['stock.storage.category'].create({'name': 'Ambient Complaint Test'})
+        ambient_loc = self.env['stock.location'].create({
+            'name': 'Ambient',
+            'usage': 'internal',
+            'location_id': self.stock_location.id,
+            'storage_category_id': ambient_cat.id,
+            'company_id': self.env.company.id,
+        })
+        hold_loc = self.env['stock.location'].create({
+            'name': 'Complaint Hold',
+            'usage': 'internal',
+            'company_id': self.env.company.id,
+        })
+        self.tablet.storage_category_id = ambient_cat.id
+        self.env['stock.quant']._update_available_quantity(
+            self.tablet, hold_loc, 8.0, lot_id=self.released_lot
+        )
+        self.released_lot.sudo().write({'lot_status': 'on_hold'})
+
+        complaint = self.env['pharma.complaint'].create({
+            'partner_id': self.customer.id,
+            'product_id': self.tablet.id,
+            'lot_id': self.released_lot.id,
+            'classification': 'major',
+            'description': 'Complaint release storage test',
+        })
+        complaint.action_investigate()
+        complaint.action_raise_deviation()
+        deviation = complaint.deviation_id
+        deviation.with_user(self.qa_user).action_investigate()
+        for capa in deviation.capa_ids:
+            capa.with_user(self.qa_user).write({'status': 'closed'})
+        deviation.with_user(self.qa_user).write({'disposition': 'release'})
+        deviation.with_user(self.qa_user).action_close()
+
+        self.assertEqual(self.released_lot.lot_status, 'released')
+        self.assertEqual(
+            self.env['stock.quant']._get_available_quantity(
+                self.tablet, hold_loc, lot_id=self.released_lot
+            ),
+            0.0,
+        )
+        self.assertEqual(
+            self.env['stock.quant']._get_available_quantity(
+                self.tablet, ambient_loc, lot_id=self.released_lot
+            ),
+            8.0,
+        )
 

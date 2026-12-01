@@ -6,11 +6,6 @@
         <field name="inherit_id" ref="stock.view_picking_form"/>
         <field name="arch" type="xml">
             <xpath expr="//div[@name='button_box']" position="inside">
-                <button name="action_view_delivery_confirmations" type="object"
-                        class="oe_stat_button" icon="local_shipping"
-                        invisible="picking_type_code != 'outgoing' or state != 'done'">
-                    <field name="delivery_confirmation_count" widget="statinfo" string="Delivery Proof"/>
-                </button>
                 <button name="action_view_pharma_deviation" type="object"
                         class="oe_stat_button" icon="warning"
                         invisible="not pharma_deviation_id">
@@ -20,7 +15,7 @@
                 </button>
             </xpath>
             <xpath expr="//notebook" position="inside">
-                <page string="Pharma Return QA" name="pharma_return_qa" invisible="not return_id">
+                <page string="Pharma Return QA" name="pharma_return_qa" invisible="not return_id or picking_type_code != 'incoming'">
                     <group>
                         <group string="QA Disposition">
                             <field name="pharma_qa_decision" readonly="1"/>

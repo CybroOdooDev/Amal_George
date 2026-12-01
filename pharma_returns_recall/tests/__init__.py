@@ -21,8 +21,6 @@
 #############################################################################
 from . import test_pharma_audit_trail
 from . import test_pharma_complaint
-from . import test_pharma_delivery_confirmation
-from . import test_pharma_delivery_confirmation_line
 from . import test_pharma_deviation
 from . import test_pharma_recall
 from . import test_pharma_recall_batch

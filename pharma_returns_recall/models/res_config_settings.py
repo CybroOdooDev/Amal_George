@@ -68,4 +68,13 @@ class ResConfigSettings(models.TransientModel):
             'pending QA disposition.'
         ),
     )
+    pharma_recalled_location_id = fields.Many2one(
+        related='company_id.pharma_recalled_location_id',
+        readonly=False,
+        string='Default Recalled Products Location',
+        help=(
+            'Warehouse location where recovered recalled products are segregated '
+            'upon moving to Recalled Stock.'
+        ),
+    )
 

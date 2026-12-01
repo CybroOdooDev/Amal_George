@@ -19,7 +19,8 @@
 #    If not, see <http://www.gnu.org/licenses/>.
 #
 #############################################################################
-from odoo import fields, models
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
 
 
 class ResCompany(models.Model):
@@ -69,4 +70,35 @@ class ResCompany(models.Model):
             'pending QA disposition.'
         ),
     )
+    pharma_recalled_location_id = fields.Many2one(
+        comodel_name='stock.location',
+        string='Default Recalled Products Location',
+        domain="[('usage', '=', 'internal')]",
+        help=(
+            'Location where recovered recalled pharmaceutical products are '
+            'segregated upon moving to Recalled Stock.'
+        ),
+    )
+
+    @api.constrains(
+        'pharma_complaint_critical_days',
+        'pharma_complaint_major_days',
+        'pharma_complaint_minor_days',
+        'pharma_near_expiry_return_days',
+    )
+    def _check_pharma_day_thresholds(self):
+        """Ensure complaint SLA days are positive and near-expiry threshold is non-negative."""
+        for rec in self:
+            if (
+                rec.pharma_complaint_critical_days < 1
+                or rec.pharma_complaint_major_days < 1
+                or rec.pharma_complaint_minor_days < 1
+            ):
+                raise ValidationError(self.env._(
+                    "Complaint response SLA days must be at least 1 day."
+                ))
+            if rec.pharma_near_expiry_return_days < 0:
+                raise ValidationError(self.env._(
+                    "Near-expiry return threshold cannot be negative."
+                ))
 

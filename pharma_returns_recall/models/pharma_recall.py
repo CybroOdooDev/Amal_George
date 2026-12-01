@@ -106,7 +106,7 @@ class PharmaRecall(models.Model):
             ('initiated', 'Initiated'),
             ('notifying', 'Notifying Customers'),
             ('recovering', 'Stock Recovery'),
-            ('reconciling', 'Reconciliation'),
+            ('recalled_stock', 'Recalled Stock'),
             ('completed', 'Completed & QA Closed'),
             ('cancelled', 'Cancelled'),
         ],
@@ -140,6 +140,18 @@ class PharmaRecall(models.Model):
         ondelete='set null',
         tracking=True,
         help='Quality deviation opened to investigate root cause of this recall.',
+    )
+    deviation_ids = fields.Many2many(
+        comodel_name='pharma.deviation',
+        string='Deviations',
+        readonly=True,
+        copy=False,
+        help='All quality deviations created for this recall.',
+    )
+    deviation_count = fields.Integer(
+        string='Deviations',
+        compute='_compute_deviation_count',
+        help='Number of quality deviations linked to this recall.',
     )
     withdrawal_id = fields.Many2one(
         comodel_name='pharma.retention.withdrawal',
@@ -180,6 +192,31 @@ class PharmaRecall(models.Model):
         index=True,
         help='Company conducting the recall operation.',
     )
+    internal_recovery_picking_ids = fields.Many2many(
+        comodel_name='stock.picking',
+        string='Internal Recall Transfers',
+        readonly=True,
+        copy=False,
+        help='Internal transfers moving on-hand warehouse stock of recalled lots to Recalled Products.',
+    )
+    recovery_picking_count = fields.Integer(
+        string='Recalled Transfers',
+        compute='_compute_recovery_picking_count',
+        help='Number of incoming and internal stock transfers created for recalled stock.',
+    )
+
+    @api.depends('customer_ids.recovery_picking_id', 'internal_recovery_picking_ids')
+    def _compute_recovery_picking_count(self):
+        """Count distinct recovery transfers linked to customer lines and internal stock moves."""
+        for rec in self:
+            pickings = rec.customer_ids.mapped('recovery_picking_id') | rec.internal_recovery_picking_ids
+            rec.recovery_picking_count = len(pickings)
+
+    @api.depends('deviation_id', 'deviation_ids')
+    def _compute_deviation_count(self):
+        """Count distinct quality deviations linked to this recall."""
+        for rec in self:
+            rec.deviation_count = len(rec.deviation_ids | rec.deviation_id)
 
     @api.depends(
         'customer_ids.delivered_qty',
@@ -197,6 +234,16 @@ class PharmaRecall(models.Model):
                 )
             else:
                 rec.mock_reconciled_percentage = 100.0 if rec.customer_ids else 0.0
+
+    @api.constrains('regulator_notification_date')
+    def _check_regulator_notification_date(self):
+        """Ensure regulatory notification date is not in the future."""
+        today = fields.Date.today()
+        for rec in self:
+            if rec.regulator_notification_date and rec.regulator_notification_date > today:
+                raise ValidationError(self.env._(
+                    "Regulatory notification date cannot be in the future."
+                ))
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -369,6 +416,8 @@ class PharmaRecall(models.Model):
             'pharmaceutical_base.group_pharma_role_qa',
             self.env._("Only QA can initiate a product recall."),
         )
+        if self.state != 'draft':
+            raise UserError(self.env._("Only Draft recalls can be initiated."))
         if not self.batch_ids:
             raise UserError(self.env._(
                 "Specify at least one batch in scope before initiating recall."
@@ -393,6 +442,7 @@ class PharmaRecall(models.Model):
             ),
         })
         self.deviation_id = deviation
+        self.deviation_ids = [(4, deviation.id)]
         self.state = 'initiated'
         self.message_post(body=self.env._(
             "PRODUCT RECALL INITIATED: Batches moved to RECALLED status. "
@@ -403,6 +453,14 @@ class PharmaRecall(models.Model):
     def action_send_notifications(self):
         """Dispatch recall communication to affected customers via email."""
         self.ensure_one()
+        if self.state not in ('initiated', 'notifying'):
+            raise UserError(self.env._(
+                "Notifications can only be sent for Initiated or Notifying recalls."
+            ))
+        if not self.customer_ids:
+            raise UserError(self.env._(
+                "Build the Customer Distribution list before sending notifications."
+            ))
         now = fields.Datetime.now()
         template = self.env.ref(
             'pharma_returns_recall.mail_template_recall_notification',
@@ -415,6 +473,14 @@ class PharmaRecall(models.Model):
             if template and cust.partner_id.email:
                 try:
                     template.send_mail(cust.id, force_send=True)
+                    subject = template._render_field('subject', cust.ids).get(cust.id)
+                    body_html = template._render_field('body_html', cust.ids).get(cust.id)
+                    self.message_post(
+                        subject=subject,
+                        body=body_html,
+                        subtype_xmlid='mail.mt_note',
+                        partner_ids=cust.partner_id.ids,
+                    )
                 except Exception:  # pylint: disable=broad-exception-caught
                     _logger.warning(
                         "Failed to send recall notification to %s for %s",
@@ -432,12 +498,198 @@ class PharmaRecall(models.Model):
     def action_start_recovery(self):
         """Move recall to Stock Recovery phase."""
         for rec in self:
+            if rec.state not in ('initiated', 'notifying'):
+                raise UserError(self.env._(
+                    "Stock Recovery can only be started from Initiated or Notifying state."
+                ))
             rec.state = 'recovering'
 
-    def action_start_reconciliation(self):
-        """Move recall to Reconciliation phase."""
+    def _get_recalled_location(self):
+        """Return or auto-create the designated Recalled Products stock location."""
+        self.ensure_one()
+        company = self.company_id or self.env.company
+        loc = company.pharma_recalled_location_id
+        if not loc:
+            loc = self.env.ref(
+                'pharma_returns_recall.stock_location_recalled_products',
+                raise_if_not_found=False,
+            )
+            if loc and loc.company_id and loc.company_id != company:
+                loc = False
+        if not loc:
+            loc = self.env['stock.location'].sudo().search([
+                ('company_id', 'in', [company.id, False]),
+                ('usage', '=', 'internal'),
+                ('name', '=', 'Recalled Products'),
+            ], limit=1)
+        if not loc:
+            warehouse = self.env['stock.warehouse'].sudo().search(
+                [('company_id', '=', company.id)], limit=1
+            )
+            loc = self.env['stock.location'].sudo().create({
+                'name': 'Recalled Products',
+                'usage': 'internal',
+                'location_id': warehouse.view_location_id.id if warehouse else False,
+                'company_id': company.id,
+            })
+        if loc and not company.pharma_recalled_location_id:
+            company.sudo().pharma_recalled_location_id = loc
+        return loc
+
+    def action_move_to_recalled_location(self):
+        """Transfer recovered customer stock and internal lot stock to Recalled Products."""
+        customer_loc = self.env.ref('stock.stock_location_customers')
         for rec in self:
-            rec.state = 'reconciling'
+            if rec.state not in ('initiated', 'notifying', 'recovering'):
+                raise UserError(self.env._(
+                    "Move to Recalled Location can only be run from Initiated, "
+                    "Notifying, or Stock Recovery state."
+                ))
+            recalled_loc = rec._get_recalled_location()
+            company = rec.company_id or self.env.company
+            warehouse = self.env['stock.warehouse'].sudo().search(
+                [('company_id', '=', company.id)], limit=1
+            )
+            in_picking_type = (
+                (warehouse.in_type_id if warehouse else False)
+                or self.env['stock.picking.type'].sudo().search([
+                    ('code', '=', 'incoming'),
+                    ('company_id', '=', company.id),
+                ], limit=1)
+                or self.env['stock.picking.type'].sudo().search([
+                    ('code', '=', 'incoming'),
+                ], limit=1)
+            )
+            int_picking_type = (
+                (warehouse.int_type_id if warehouse else False)
+                or self.env['stock.picking.type'].sudo().search([
+                    ('code', '=', 'internal'),
+                    ('company_id', '=', company.id),
+                ], limit=1)
+                or self.env['stock.picking.type'].sudo().search([
+                    ('code', '=', 'internal'),
+                ], limit=1)
+            )
+            created_pickings = self.env['stock.picking']
+
+            # 1. Move customer-recovered stock from customer location to Recalled Products
+            for cust in rec.customer_ids:
+                qty = cust.recovered_qty or 0.0
+                if qty <= 0 or not cust.lot_id or cust.recovery_picking_id:
+                    continue
+                product = cust.lot_id.product_id
+                picking = self.env['stock.picking'].sudo().create({
+                    'partner_id': cust.partner_id.id,
+                    'picking_type_id': in_picking_type.id,
+                    'location_id': customer_loc.id,
+                    'location_dest_id': recalled_loc.id,
+                    'company_id': company.id,
+                    'origin': rec.name,
+                    'move_ids': [(0, 0, {
+                        'product_id': product.id,
+                        'product_uom_qty': qty,
+                        'uom_id': product.uom_id.id,
+                        'location_id': customer_loc.id,
+                        'location_dest_id': recalled_loc.id,
+                        'company_id': company.id,
+                    })],
+                })
+                picking.action_confirm()
+                for move in picking.move_ids:
+                    move.move_line_ids.unlink()
+                    self.env['stock.move.line'].sudo().create({
+                        'move_id': move.id,
+                        'picking_id': picking.id,
+                        'product_id': product.id,
+                        'uom_id': product.uom_id.id,
+                        'lot_id': cust.lot_id.id,
+                        'quantity': qty,
+                        'picked': True,
+                        'location_id': customer_loc.id,
+                        'location_dest_id': recalled_loc.id,
+                        'company_id': company.id,
+                    })
+                    move.picked = True
+                picking._action_done()
+                cust.recovery_picking_id = picking
+                created_pickings |= picking
+
+            # 2. Move all on-hand internal stock of recalled lots to Recalled Products
+            recalled_lots = rec.batch_ids.mapped('lot_id')
+            if recalled_lots and int_picking_type:
+                quants = self.env['stock.quant'].sudo().search([
+                    ('lot_id', 'in', recalled_lots.ids),
+                    ('location_id.usage', '=', 'internal'),
+                    ('location_id', '!=', recalled_loc.id),
+                    ('quantity', '>', 0),
+                    ('company_id', 'in', [company.id, False]),
+                ])
+                quants_by_loc = {}
+                for quant in quants:
+                    avail = (quant.quantity or 0.0) - (quant.reserved_quantity or 0.0)
+                    if avail > 0:
+                        quants_by_loc.setdefault(quant.location_id, []).append((quant, avail))
+                for src_loc, quant_items in quants_by_loc.items():
+                    move_vals = []
+                    for quant, avail in quant_items:
+                        move_vals.append((0, 0, {
+                            'product_id': quant.product_id.id,
+                            'product_uom_qty': avail,
+                            'uom_id': quant.product_id.uom_id.id,
+                            'location_id': src_loc.id,
+                            'location_dest_id': recalled_loc.id,
+                            'company_id': company.id,
+                        }))
+                    int_picking = self.env['stock.picking'].sudo().create({
+                        'picking_type_id': int_picking_type.id,
+                        'location_id': src_loc.id,
+                        'location_dest_id': recalled_loc.id,
+                        'company_id': company.id,
+                        'origin': rec.name,
+                        'move_ids': move_vals,
+                    })
+                    int_picking.action_confirm()
+                    for move, (quant, avail) in zip(int_picking.move_ids, quant_items):
+                        move.move_line_ids.unlink()
+                        self.env['stock.move.line'].sudo().create({
+                            'move_id': move.id,
+                            'picking_id': int_picking.id,
+                            'product_id': quant.product_id.id,
+                            'uom_id': quant.product_id.uom_id.id,
+                            'lot_id': quant.lot_id.id,
+                            'quantity': avail,
+                            'picked': True,
+                            'location_id': src_loc.id,
+                            'location_dest_id': recalled_loc.id,
+                            'company_id': company.id,
+                        })
+                        move.picked = True
+                    int_picking.with_context(pharma_qa_disposition=True)._action_done()
+                    rec.internal_recovery_picking_ids = [(4, int_picking.id)]
+                    created_pickings |= int_picking
+
+            rec.state = 'recalled_stock'
+            if created_pickings:
+                rec.message_post(body=self.env._(
+                    "Moved recalled stock to %s via transfer(s): %s.",
+                    recalled_loc.display_name,
+                    ', '.join(created_pickings.mapped('name')),
+                ))
+
+    def action_view_recovery_pickings(self):
+        """Open incoming and internal transfers created for recalled stock."""
+        self.ensure_one()
+        pickings = self.customer_ids.mapped('recovery_picking_id') | self.internal_recovery_picking_ids
+        action = {
+            'type': 'ir.actions.act_window',
+            'name': self.env._('Recalled Transfers'),
+            'res_model': 'stock.picking',
+            'view_mode': 'list,form',
+            'domain': [('id', 'in', pickings.ids)],
+        }
+        if len(pickings) == 1:
+            action.update({'view_mode': 'form', 'res_id': pickings.id})
+        return action
 
     def action_close_recall(self):
         """Formal QA completion gate for product recall."""
@@ -446,6 +698,10 @@ class PharmaRecall(models.Model):
             'pharmaceutical_base.group_pharma_role_qa',
             self.env._("Only QA can complete and close a product recall."),
         )
+        if self.state not in ('recovering', 'recalled_stock'):
+            raise UserError(self.env._(
+                "Only recalls in Stock Recovery or Recalled Stock can be closed."
+            ))
 
         # 1. Check all customer notifications are acknowledged
         unacknowledged = self.customer_ids.filtered(lambda c: c.acknowledgement_status == 'pending')
@@ -513,18 +769,64 @@ class PharmaRecall(models.Model):
             'view_mode': 'form',
         }
 
-    def action_view_deviation(self):
-        """Open the linked quality deviation."""
+    def action_create_deviation(self):
+        """Create and link a new quality deviation from the Recalled Stock stage."""
         self.ensure_one()
+        self._check_pharma_group(
+            'pharmaceutical_base.group_pharma_role_qa',
+            self.env._("Only QA can create a quality deviation for a recall."),
+        )
+        if self.state != 'recalled_stock':
+            raise UserError(self.env._(
+                "Deviations can only be created from the Recalled Stock stage via this button."
+            ))
+        class_map = {
+            'class_1': 'critical',
+            'class_2': 'major',
+            'class_3': 'minor',
+        }
+        first_lot = self.batch_ids[:1].lot_id
+        deviation = self.env['pharma.deviation'].sudo().create({
+            'stage': 'recall',
+            'classification': class_map.get(self.recall_class, 'major'),
+            'lot_id': first_lot.id if first_lot else False,
+            'description': self.env._(
+                "PRODUCT RECALL (%s - Recalled Stock): %s",
+                self.name,
+                self.reason or '',
+            ),
+        })
         if not self.deviation_id:
-            return False
+            self.deviation_id = deviation
+        self.deviation_ids = [(4, deviation.id)]
+        self.message_post(body=self.env._(
+            "Quality Deviation %s created from Recalled Stock.",
+            deviation.name,
+        ))
         return {
             'type': 'ir.actions.act_window',
             'name': self.env._('Quality Deviation'),
             'res_model': 'pharma.deviation',
-            'res_id': self.deviation_id.id,
+            'res_id': deviation.id,
             'view_mode': 'form',
         }
+
+    def action_view_deviation(self):
+        """Open all linked quality deviations."""
+        self.ensure_one()
+        deviations = self.deviation_ids | self.deviation_id
+        if not deviations:
+            return False
+        action = {
+            'type': 'ir.actions.act_window',
+            'name': self.env._('Quality Deviations'),
+            'res_model': 'pharma.deviation',
+            'view_mode': 'list,form',
+            'domain': [('id', 'in', deviations.ids)],
+        }
+        if len(deviations) == 1:
+            action.update({'view_mode': 'form', 'res_id': deviations.id})
+        return action
 
     def action_view_withdrawal(self):
         """Open the linked retention withdrawal record."""

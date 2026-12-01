@@ -20,6 +20,8 @@
 #
 #############################################################################
 from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+from odoo.tools import float_compare
 
 
 class PharmaRecallCustomer(models.Model):
@@ -118,6 +120,14 @@ class PharmaRecallCustomer(models.Model):
             '(e.g. dispensed to patients, destroyed at pharmacy).'
         ),
     )
+    recovery_picking_id = fields.Many2one(
+        comodel_name='stock.picking',
+        string='Recovery Transfer',
+        readonly=True,
+        copy=False,
+        ondelete='set null',
+        help='Incoming transfer moving recovered stock to the Recalled Products location.',
+    )
 
     @api.depends('delivered_qty', 'recovered_qty')
     def _compute_unaccounted_qty(self):
@@ -130,4 +140,46 @@ class PharmaRecallCustomer(models.Model):
         for rec in self:
             rec.acknowledgement_status = 'acknowledged'
             rec.acknowledgement_date = fields.Datetime.now()
+
+    @api.constrains('recovered_qty', 'delivered_qty', 'gross_delivered_qty', 'previously_recovered_qty')
+    def _check_quantities(self):
+        """Ensure quantities are non-negative and recovered_qty does not exceed delivered_qty."""
+        for rec in self:
+            if (
+                (rec.recovered_qty or 0.0) < 0
+                or (rec.delivered_qty or 0.0) < 0
+                or (rec.gross_delivered_qty or 0.0) < 0
+                or (rec.previously_recovered_qty or 0.0) < 0
+            ):
+                raise ValidationError(self.env._("Recall customer quantities cannot be negative."))
+            if float_compare(
+                rec.recovered_qty or 0.0,
+                rec.delivered_qty or 0.0,
+                precision_digits=2,
+            ) > 0:
+                raise ValidationError(self.env._(
+                    "Recovered quantity (%.2f) cannot exceed Net In Market quantity (%.2f) for %s.",
+                    rec.recovered_qty,
+                    rec.delivered_qty,
+                    rec.partner_id.display_name,
+                ))
+
+    @api.constrains('recall_id', 'partner_id', 'lot_id')
+    def _check_unique_customer_lot(self):
+        """Prevent duplicate customer + lot lines within the same recall."""
+        for rec in self:
+            if not rec.recall_id or not rec.partner_id:
+                continue
+            domain = [
+                ('id', '!=', rec.id),
+                ('recall_id', '=', rec.recall_id.id),
+                ('partner_id', '=', rec.partner_id.id),
+                ('lot_id', '=', rec.lot_id.id if rec.lot_id else False),
+            ]
+            if self.search_count(domain):
+                raise ValidationError(self.env._(
+                    "Customer %s with Batch / Lot %s is already listed in this recall.",
+                    rec.partner_id.display_name,
+                    rec.lot_id.display_name if rec.lot_id else 'N/A',
+                ))
 

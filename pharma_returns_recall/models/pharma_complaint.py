@@ -68,11 +68,14 @@ class PharmaComplaint(models.Model):
         tracking=True,
         help='Outgoing delivery order linked to this complaint.',
     )
-    lot_ids = fields.Many2many(
+    lot_id = fields.Many2one(
         comodel_name='stock.lot',
-        string='Batch / Lot Numbers',
+        string='Batch / Lot',
+        ondelete='set null',
+        index=True,
+        tracking=True,
         domain="[('product_id', '=', product_id)]",
-        help='Batches or lots reported by the customer.',
+        help='Batch or lot reported by the customer.',
     )
     description = fields.Text(
         string='Complaint Description',
@@ -192,6 +195,110 @@ class PharmaComplaint(models.Model):
         index=True,
         help='Company managing this customer complaint record.',
     )
+    allowed_product_ids = fields.Many2many(
+        comodel_name='product.product',
+        compute='_compute_allowed_delivery_items',
+        string='Allowed Delivery Products',
+    )
+    allowed_lot_ids = fields.Many2many(
+        comodel_name='stock.lot',
+        compute='_compute_allowed_delivery_items',
+        string='Allowed Delivery Lots',
+    )
+
+    @api.depends('picking_id', 'product_id')
+    def _compute_allowed_delivery_items(self):
+        """Compute products and lots present on the selected delivery order."""
+        for rec in self:
+            if not rec.picking_id:
+                rec.allowed_product_ids = self.env['product.product']
+                rec.allowed_lot_ids = self.env['stock.lot']
+                continue
+            rec.allowed_product_ids = rec.picking_id.move_ids.mapped('product_id')
+            move_lines = rec.picking_id.move_line_ids.filtered(
+                lambda sml: sml.lot_id
+                and (not rec.product_id or sml.product_id == rec.product_id)
+            )
+            rec.allowed_lot_ids = move_lines.mapped('lot_id')
+
+    @api.onchange('picking_id')
+    def _onchange_picking_id(self):
+        """Auto-select customer and filter product/lots from the delivery order."""
+        if not self.picking_id:
+            return
+        self.partner_id = self.picking_id.partner_id
+        picking_products = self.picking_id.move_ids.mapped('product_id')
+        if len(picking_products) == 1:
+            self.product_id = picking_products
+        elif self.product_id not in picking_products:
+            self.product_id = False
+        picking_lots = self.picking_id.move_line_ids.filtered(
+            lambda sml: sml.lot_id
+            and (not self.product_id or sml.product_id == self.product_id)
+        ).mapped('lot_id')
+        if len(picking_lots) == 1:
+            self.lot_id = picking_lots
+        elif self.lot_id not in picking_lots:
+            self.lot_id = False
+
+    @api.onchange('product_id')
+    def _onchange_product_id(self):
+        """Clear selected lot if it does not belong to the chosen product."""
+        if self.product_id and self.lot_id and self.lot_id.product_id != self.product_id:
+            self.lot_id = False
+
+    @api.constrains('received_date')
+    def _check_received_date(self):
+        """Ensure complaint received date is not in the future."""
+        today = fields.Date.today()
+        for rec in self:
+            if rec.received_date and rec.received_date > today:
+                raise ValidationError(self.env._("Complaint received date cannot be in the future."))
+
+    @api.constrains('product_id', 'lot_id')
+    def _check_product_lot_match(self):
+        """Ensure selected batch / lot belongs to the selected product."""
+        for rec in self:
+            if rec.product_id and rec.lot_id and rec.lot_id.product_id != rec.product_id:
+                raise ValidationError(self.env._(
+                    "Batch / Lot %s does not belong to Product %s.",
+                    rec.lot_id.display_name,
+                    rec.product_id.display_name,
+                ))
+
+    @api.constrains('picking_id', 'partner_id', 'product_id', 'lot_id')
+    def _check_delivery_consistency(self):
+        """Validate customer, product, and lot against the selected delivery order."""
+        for rec in self:
+            picking = rec.picking_id
+            if not picking:
+                continue
+            if picking.picking_type_id.code != 'outgoing' or picking.state != 'done':
+                raise ValidationError(self.env._(
+                    "Delivery Order %s must be a completed outgoing delivery.",
+                    picking.display_name,
+                ))
+            if picking.partner_id and rec.partner_id and rec.partner_id != picking.partner_id:
+                raise ValidationError(self.env._(
+                    "Customer %s does not match Delivery Order %s partner (%s).",
+                    rec.partner_id.display_name,
+                    picking.display_name,
+                    picking.partner_id.display_name,
+                ))
+            picking_products = picking.move_ids.mapped('product_id')
+            if rec.product_id and rec.product_id not in picking_products:
+                raise ValidationError(self.env._(
+                    "Product %s was not dispatched on Delivery Order %s.",
+                    rec.product_id.display_name,
+                    picking.display_name,
+                ))
+            picking_lots = picking.move_line_ids.mapped('lot_id')
+            if rec.lot_id and rec.lot_id not in picking_lots:
+                raise ValidationError(self.env._(
+                    "Batch / Lot %s was not dispatched on Delivery Order %s.",
+                    rec.lot_id.display_name,
+                    picking.display_name,
+                ))
 
     @api.depends('received_date', 'classification', 'company_id')
     def _compute_response_deadline(self):
@@ -250,12 +357,11 @@ class PharmaComplaint(models.Model):
         for rec in records:
             if ack_template and rec.partner_id.email:
                 try:
-                    ack_template.send_mail(rec.id, force_send=True)
-                    rec.message_post(body=self.env._(
-                        "Acknowledgement email queued for %s with reference %s.",
-                        rec.partner_id.email,
-                        rec.name,
-                    ))
+                    rec.message_post_with_source(
+                        ack_template,
+                        subtype_xmlid='mail.mt_comment',
+                        partner_ids=rec.partner_id.ids,
+                    )
                 except Exception:  # pylint: disable=broad-exception-caught
                     _logger.warning(
                         "Failed to send acknowledgement email for complaint %s",
@@ -323,7 +429,7 @@ class PharmaComplaint(models.Model):
                 "A deviation (%s) is already linked to this complaint.",
                 self.deviation_id.name,
             ))
-        lot = self.lot_ids[:1]
+        lot = self.lot_id
         deviation = self.env['pharma.deviation'].create({
             'stage': 'customer_complaint',
             'classification': self.classification,
@@ -351,7 +457,11 @@ class PharmaComplaint(models.Model):
         )
         if reply_template and self.partner_id.email:
             try:
-                reply_template.send_mail(self.id, force_send=True)
+                self.message_post_with_source(
+                    reply_template,
+                    subtype_xmlid='mail.mt_comment',
+                    partner_ids=self.partner_id.ids,
+                )
             except Exception:  # pylint: disable=broad-exception-caught
                 _logger.warning(
                     "Failed to send reply email for complaint %s",
@@ -364,6 +474,8 @@ class PharmaComplaint(models.Model):
     def action_send_reply(self):
         """Record customer reply communication, queue email, and update state."""
         for rec in self:
+            if rec.state == 'closed':
+                raise UserError(self.env._("Cannot send a reply on a closed complaint."))
             if not rec.reply_text:
                 raise UserError(self.env._(
                     "Enter the Customer Reply / Resolution text before marking reply sent."
@@ -377,6 +489,8 @@ class PharmaComplaint(models.Model):
     def action_close(self):
         """Close complaint, enforcing regulatory closure gate and recording reply email."""
         for rec in self:
+            if rec.state == 'closed':
+                raise UserError(self.env._("Complaint %s is already closed.", rec.name))
             if not rec.reply_text:
                 raise ValidationError(self.env._(
                     "A complaint reply must be recorded before closure."

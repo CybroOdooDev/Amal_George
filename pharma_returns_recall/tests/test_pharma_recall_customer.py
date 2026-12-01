@@ -19,6 +19,7 @@
 #    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
+from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 from .common import PharmaReturnsRecallCommon
 
@@ -45,4 +46,30 @@ class TestPharmaRecallCustomer(PharmaReturnsRecallCommon):
         line.action_mark_acknowledged()
         self.assertEqual(line.acknowledgement_status, 'acknowledged')
         self.assertTrue(line.acknowledgement_date)
+
+    def test_recovered_qty_and_duplicate_validations(self):
+        """Recovered qty cannot exceed delivered_qty or be negative, and lines cannot duplicate."""
+        recall = self.env['pharma.recall'].create({
+            'reason': 'Quantity validation test',
+            'recall_class': 'class_2',
+            'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
+            'customer_ids': [(0, 0, {
+                'partner_id': self.customer.id,
+                'lot_id': self.released_lot.id,
+                'delivered_qty': 50.0,
+                'recovered_qty': 10.0,
+            })],
+        })
+        line = recall.customer_ids[0]
+        with self.assertRaises(ValidationError):
+            line.recovered_qty = 51.0
+        with self.assertRaises(ValidationError):
+            line.recovered_qty = -1.0
+        with self.assertRaises(ValidationError):
+            self.env['pharma.recall.customer'].create({
+                'recall_id': recall.id,
+                'partner_id': self.customer.id,
+                'lot_id': self.released_lot.id,
+                'delivered_qty': 10.0,
+            })
 

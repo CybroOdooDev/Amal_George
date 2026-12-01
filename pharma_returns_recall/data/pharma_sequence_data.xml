@@ -1,15 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data noupdate="1">
-        <!-- Sequence for Delivery Confirmation -->
-        <record id="seq_pharma_delivery_confirmation" model="ir.sequence">
-            <field name="name">Pharma Delivery Confirmation</field>
-            <field name="code">pharma.delivery.confirmation</field>
-            <field name="prefix">DELC/%(range_year)s/</field>
-            <field name="padding">4</field>
-            <field name="company_id" eval="False"/>
-        </record>
-
         <!-- Sequence for Customer Complaint -->
         <record id="seq_pharma_complaint" model="ir.sequence">
             <field name="name">Pharma Customer Complaint</field>

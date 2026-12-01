@@ -49,10 +49,12 @@
                     </div>
                     <group>
                         <group string="Complainant &amp; Product">
-                            <field name="partner_id" readonly="state == 'closed'" required="state != 'new'"/>
-                            <field name="product_id" readonly="state == 'closed'" required="state != 'new'"/>
-                            <field name="picking_id" readonly="state == 'closed'"/>
-                            <field name="lot_ids" widget="many2many_tags" readonly="state == 'closed'"/>
+                            <field name="allowed_product_ids" invisible="1"/>
+                            <field name="allowed_lot_ids" invisible="1"/>
+                            <field name="picking_id" required="1" readonly="state == 'closed'"/>
+                            <field name="partner_id" readonly="1" required="1" force_save="1"/>
+                            <field name="product_id" domain="[('id', 'in', allowed_product_ids)]" readonly="state == 'closed'" required="state != 'new'"/>
+                            <field name="lot_id" domain="[('id', 'in', allowed_lot_ids)]" readonly="state == 'closed'"/>
                             <field name="source" readonly="state == 'closed'"/>
                         </group>
                         <group string="Regulatory &amp; Timeline">

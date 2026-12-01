@@ -10,7 +10,7 @@
                 <field name="recall_class" widget="badge"/>
                 <field name="recall_level"/>
                 <field name="mock_reconciled_percentage" string="Reconciled (%)" widget="progressbar"/>
-                <field name="state" widget="badge" decoration-success="state == 'completed'" decoration-warning="state in ('initiated', 'notifying', 'recovering', 'reconciling')"/>
+                <field name="state" widget="badge" decoration-success="state == 'completed'" decoration-warning="state in ('initiated', 'notifying', 'recovering', 'recalled_stock')"/>
             </list>
         </field>
     </record>
@@ -27,22 +27,24 @@
                     <button name="action_initiate" string="Initiate Recall" type="object" class="btn-danger" invisible="state != 'draft'" groups="pharmaceutical_base.group_pharma_role_qa"/>
                     <button name="action_send_notifications" string="Notify Customers" type="object" class="oe_highlight" invisible="state != 'initiated'"/>
                     <button name="action_start_recovery" string="Start Recovery" type="object" class="btn-secondary" invisible="state != 'notifying'"/>
-                    <button name="action_start_reconciliation" string="Reconciliation" type="object" class="btn-secondary" invisible="state != 'recovering'"/>
+                    <button name="action_move_to_recalled_location" string="Move to Recalled Location" type="object" class="btn-secondary" invisible="state != 'recovering'"/>
+                    <button name="action_create_deviation" string="Create Deviation" type="object" class="btn-secondary" invisible="state != 'recalled_stock'" groups="pharmaceutical_base.group_pharma_role_qa"/>
                     <button name="action_withdraw_retention_sample" string="Withdraw Reserve Sample" type="object" class="btn-secondary" invisible="withdrawal_id != False or state in ('completed', 'cancelled')"/>
-                    <button name="action_close_recall" string="QA Close &amp; Sign-off" type="object" class="btn-success" invisible="state not in ('recovering', 'reconciling')" groups="pharmaceutical_base.group_pharma_role_qa"/>
-                    <field name="state" widget="statusbar" class="ms-auto" statusbar_visible="draft,initiated,notifying,recovering,reconciling,completed"/>
+                    <button name="action_close_recall" string="QA Close &amp; Sign-off" type="object" class="btn-success" invisible="state not in ('recovering', 'recalled_stock')" groups="pharmaceutical_base.group_pharma_role_qa"/>
+                    <field name="state" widget="statusbar" class="ms-auto" statusbar_visible="draft,initiated,notifying,recovering,recalled_stock,completed"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_view_deviation" type="object" class="oe_stat_button" icon="warning" invisible="not deviation_id">
-                            <div class="o_stat_info">
-                                <span class="o_stat_text">Deviation</span>
-                            </div>
+                        <button name="action_view_deviation" type="object" class="oe_stat_button" icon="warning" invisible="deviation_count == 0">
+                            <field name="deviation_count" widget="statinfo" string="Deviations"/>
                         </button>
                         <button name="action_view_withdrawal" type="object" class="oe_stat_button" icon="science" invisible="not withdrawal_id">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Sample</span>
                             </div>
+                        </button>
+                        <button name="action_view_recovery_pickings" type="object" class="oe_stat_button" icon="local_shipping" invisible="recovery_picking_count == 0">
+                            <field name="recovery_picking_count" widget="statinfo" string="Recalled Transfers"/>
                         </button>
                     </div>
                     <div class="oe_title">
@@ -85,9 +87,9 @@
                         </page>
                         <page string="Customer Traceability &amp; Reconciliation" name="customers">
                             <field name="customer_ids" readonly="state in ('completed', 'cancelled')">
-                                <list editable="bottom" decoration-muted="acknowledgement_status == 'already_reconciled'">
-                                    <field name="partner_id"/>
-                                    <field name="lot_id"/>
+                                <list editable="bottom" create="0" delete="0" decoration-muted="acknowledgement_status == 'already_reconciled'">
+                                    <field name="partner_id" readonly="1"/>
+                                    <field name="lot_id" readonly="1"/>
                                     <field name="gross_delivered_qty" optional="show" readonly="1"/>
                                     <field name="previously_recovered_qty" optional="show" readonly="1"/>
                                     <field name="delivered_qty" readonly="1" string="Net in Market"/>

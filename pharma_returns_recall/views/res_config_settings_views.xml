@@ -12,6 +12,11 @@
                              help="Designated quarantine location where returned goods are directed before QA review.">
                         <field name="pharma_returns_quarantine_location_id"/>
                     </setting>
+                    <setting id="pharma_recalled_location"
+                             string="Recalled Products Location"
+                             help="Designated location where recovered recalled products are segregated.">
+                        <field name="pharma_recalled_location_id"/>
+                    </setting>
                     <setting id="pharma_near_expiry_return_days_setting"
                              string="Near-Expiry Return Threshold (Days)"
                              help="Threshold in days below which a returned batch cannot be restocked.">

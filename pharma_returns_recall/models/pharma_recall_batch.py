@@ -20,6 +20,7 @@
 #
 #############################################################################
 from odoo import api, fields, models
+from odoo.exceptions import ValidationError
 
 
 class PharmaRecallBatch(models.Model):
@@ -41,6 +42,7 @@ class PharmaRecallBatch(models.Model):
         required=True,
         index=True,
         ondelete='restrict',
+        domain="[('lot_status', '=', 'released'), ('is_sold', '=', True)]",
         help='Batch or lot number subject to recall.',
     )
     product_id = fields.Many2one(
@@ -98,4 +100,20 @@ class PharmaRecallBatch(models.Model):
                 0.0,
                 sum(del_lines.mapped('quantity')) - sum(ret_lines.mapped('quantity')),
             )
+
+    @api.constrains('recall_id', 'lot_id')
+    def _check_unique_lot(self):
+        """Prevent adding the same batch / lot twice to the same recall."""
+        for rec in self:
+            if not rec.recall_id or not rec.lot_id:
+                continue
+            if self.search_count([
+                ('id', '!=', rec.id),
+                ('recall_id', '=', rec.recall_id.id),
+                ('lot_id', '=', rec.lot_id.id),
+            ]):
+                raise ValidationError(self.env._(
+                    "Batch / Lot %s is already included in this recall.",
+                    rec.lot_id.display_name,
+                ))
 

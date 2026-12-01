@@ -19,6 +19,7 @@
 #    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
+from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 from .common import PharmaReturnsRecallCommon
 
@@ -34,4 +35,11 @@ class TestResCompany(PharmaReturnsRecallCommon):
         self.assertEqual(company.pharma_complaint_major_days, 7)
         self.assertEqual(company.pharma_complaint_minor_days, 15)
         self.assertEqual(company.pharma_near_expiry_return_days, 90)
+
+    def test_company_pharma_threshold_validations(self):
+        """Non-positive SLA days and negative near-expiry threshold raise ValidationError."""
+        with self.assertRaises(ValidationError):
+            self.env.company.pharma_complaint_critical_days = 0
+        with self.assertRaises(ValidationError):
+            self.env.company.pharma_near_expiry_return_days = -5
 

@@ -36,9 +36,7 @@ class PharmaReturnReasonWizard(models.TransientModel):
     pharma_return_type = fields.Selection(
         selection=[
             ('damaged', 'Damaged in Transit'),
-            ('rejected', 'Customer Rejected'),
             ('near_expiry', 'Near Expiry / Expired'),
-            ('recall', 'Product Recall'),
             ('complaint', 'Quality Complaint'),
             ('other', 'Other'),
         ],

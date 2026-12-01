@@ -5,11 +5,6 @@
               parent="pharmaceutical_base.menu_pharma_quality_root"
               groups="group_pharma_returns_recall_feature" sequence="28"/>
 
-    <!-- Delivery Confirmations -->
-    <menuitem id="menu_pharma_delivery_confirmation" name="Delivery Confirmations"
-              parent="menu_pharma_distribution_root"
-              action="pharma_delivery_confirmation_action" sequence="10"/>
-
     <!-- Customer Returns (Native Odoo Return Transfers) -->
     <record id="pharma_customer_return_action" model="ir.actions.act_window">
         <field name="name">Customer Returns</field>

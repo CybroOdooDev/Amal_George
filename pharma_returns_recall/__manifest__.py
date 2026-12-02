@@ -24,13 +24,13 @@
     'version': '20.0.1.0.0',
     'category': 'Manufacturing',
     'summary': (
-        'Post-dispatch pharma operations: delivery confirmations, sales returns, '
+        'Post-dispatch pharma operations: sales returns, '
         'complaints, and product recalls.'
     ),
-    'description': """Post-dispatch pharmaceutical governance: customer delivery confirmation with
-proof of delivery (PoD), sales returns routed to returns quarantine with QA-approved
-restock or destruction, customer complaints with pharmacovigilance (ADR) escalation,
-and Class I/II/III product recalls with mock drill capability.""",
+    'description': """Post-dispatch pharmaceutical governance:
+- Sales Returns: Returned goods routed to Returns Quarantine with mandatory return reason capture, linked Quality Deviations, and QA-controlled release to storage-class locations or disposal.
+- Customer Complaints: Complaint intake linked to customer deliveries, pharmacovigilance (ADR) escalation, and Quality Deviation investigation with storage-class release or disposal.
+- Product Recalls: Class I/II/III recalls with batch genealogy search, customer traceability and reconciliation, stock recovery to Recalled Products, retention sample withdrawal, and deviation-driven QA closure.""",
     'author': 'Cybrosys Techno Solutions',
     'company': 'Cybrosys Techno Solutions',
     'maintainer': 'Cybrosys Techno Solutions',
@@ -49,10 +49,8 @@ and Class I/II/III product recalls with mock drill capability.""",
         'security/pharma_returns_recall_security.xml',
         'security/ir.access.csv',
         'data/pharma_sequence_data.xml',
-        'data/pharma_cron_data.xml',
         'data/stock_location_data.xml',
         'data/mail_template_data.xml',
-        'data/mail_alias_data.xml',
         'views/pharma_complaint_views.xml',
         'views/pharma_recall_views.xml',
         'views/stock_picking_views.xml',

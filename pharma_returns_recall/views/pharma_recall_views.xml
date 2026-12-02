@@ -10,7 +10,7 @@
                 <field name="recall_class" widget="badge"/>
                 <field name="recall_level"/>
                 <field name="mock_reconciled_percentage" string="Reconciled (%)" widget="progressbar"/>
-                <field name="state" widget="badge" decoration-success="state == 'completed'" decoration-warning="state in ('initiated', 'notifying', 'recovering', 'recalled_stock')"/>
+                <field name="state" widget="badge" decoration-success="state == 'completed'" decoration-warning="state in ('initiated', 'notifying', 'recovering', 'recalled_stock', 'under_deviation')"/>
             </list>
         </field>
     </record>
@@ -30,8 +30,8 @@
                     <button name="action_move_to_recalled_location" string="Move to Recalled Location" type="object" class="btn-secondary" invisible="state != 'recovering'"/>
                     <button name="action_create_deviation" string="Create Deviation" type="object" class="btn-secondary" invisible="state != 'recalled_stock'" groups="pharmaceutical_base.group_pharma_role_qa"/>
                     <button name="action_withdraw_retention_sample" string="Withdraw Reserve Sample" type="object" class="btn-secondary" invisible="withdrawal_id != False or state in ('completed', 'cancelled')"/>
-                    <button name="action_close_recall" string="QA Close &amp; Sign-off" type="object" class="btn-success" invisible="state not in ('recovering', 'recalled_stock')" groups="pharmaceutical_base.group_pharma_role_qa"/>
-                    <field name="state" widget="statusbar" class="ms-auto" statusbar_visible="draft,initiated,notifying,recovering,recalled_stock,completed"/>
+                    <button name="action_close_recall" string="QA Close &amp; Sign-off" type="object" class="btn-success" invisible="state not in ('recovering', 'recalled_stock', 'under_deviation')" groups="pharmaceutical_base.group_pharma_role_qa"/>
+                    <field name="state" widget="statusbar" class="ms-auto" statusbar_visible="draft,initiated,notifying,recovering,recalled_stock,under_deviation,completed"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
@@ -94,11 +94,11 @@
                                     <field name="previously_recovered_qty" optional="show" readonly="1"/>
                                     <field name="delivered_qty" readonly="1" string="Net in Market"/>
                                     <field name="notified_date" readonly="1"/>
-                                    <field name="acknowledgement_status" widget="badge" decoration-info="acknowledgement_status == 'pending'" decoration-success="acknowledgement_status == 'acknowledged'" decoration-warning="acknowledgement_status == 'disputed'" decoration-muted="acknowledgement_status == 'already_reconciled'"/>
+                                    <field name="acknowledgement_status" widget="badge" readonly="parent.state != 'recovering'" decoration-info="acknowledgement_status == 'pending'" decoration-success="acknowledgement_status == 'acknowledged'" decoration-warning="acknowledgement_status == 'disputed'" decoration-muted="acknowledgement_status == 'already_reconciled'"/>
                                     <field name="recovered_qty" readonly="parent.state != 'recovering'"/>
                                     <field name="unaccounted_qty"/>
-                                    <field name="unaccounted_explanation" placeholder="Mandatory explanation for unaccounted stock"/>
-                                    <button name="action_mark_acknowledged" type="object" string="Acknowledge" class="btn-link" invisible="acknowledgement_status in ('acknowledged', 'already_reconciled')"/>
+                                    <field name="unaccounted_explanation" readonly="parent.state != 'recovering'" required="parent.state == 'recovering' and unaccounted_qty > 0" placeholder="Mandatory explanation for unaccounted stock"/>
+                                    <button name="action_mark_acknowledged" type="object" string="Acknowledge" class="btn-link" invisible="parent.state != 'recovering' or acknowledgement_status in ('acknowledged', 'already_reconciled')"/>
                                 </list>
                             </field>
                         </page>

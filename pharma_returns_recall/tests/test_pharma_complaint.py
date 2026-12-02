@@ -27,7 +27,7 @@ from .common import PharmaReturnsRecallCommon
 
 @tagged('post_install', '-at_install')
 class TestPharmaComplaint(PharmaReturnsRecallCommon):
-    """Tests for pharma.complaint workflow, deadlines, ADR alerts, and alias."""
+    """Tests for pharma.complaint workflow, deadlines, and ADR alerts."""
 
     def test_response_deadline_computation(self):
         """Response deadline is computed from received_date and classification."""
@@ -95,17 +95,6 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
             any('Isolated transit scuff.' in (m.body or '') for m in complaint.message_ids),
             "Customer reply email body must be recorded in chatter.",
         )
-
-    def test_mail_alias_message_new(self):
-        """Incoming alias email creates draft complaint and matches sender."""
-        complaint = self.env['pharma.complaint'].message_new({
-            'subject': 'Damaged blister pack',
-            'body': '<p>Please inspect batch.</p>',
-            'email_from': self.customer.email,
-        })
-        self.assertEqual(complaint.state, 'new')
-        self.assertEqual(complaint.source, 'email')
-        self.assertEqual(complaint.partner_id, self.customer)
 
     def test_picking_onchange_populates_customer_and_filters_items(self):
         """Selecting a delivery order auto-selects customer and filters product/lots."""

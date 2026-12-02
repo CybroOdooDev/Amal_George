@@ -69,6 +69,64 @@ class PharmaDeviation(models.Model):
                 return cat_loc
         return stock_loc
 
+    def _resolve_disposal_destination(self, company):
+        """Return the warehouse Disposal location, or fall back to Rejected location."""
+        warehouse = self.env['stock.warehouse'].sudo().search(
+            [('company_id', '=', company.id)], limit=1
+        )
+        if warehouse and 'dispose_location_id' in warehouse._fields:
+            return warehouse.dispose_location_id or warehouse.sudo()._get_or_create_dispose_location()
+        domain = [
+            ('usage', '=', 'internal'),
+            ('name', 'ilike', 'dispos'),
+            ('company_id', 'in', [company.id, False]),
+        ]
+        if warehouse:
+            dispose_loc = self.env['stock.location'].sudo().search(
+                domain + [('warehouse_id', '=', warehouse.id)], limit=1
+            )
+            if dispose_loc:
+                return dispose_loc
+        dispose_loc = self.env['stock.location'].sudo().search(domain, limit=1)
+        return dispose_loc or company.pharma_rejected_location_id
+
+    def _pharma_dispose_rejected_lot(self):
+        """Move rejected post-dispatch deviation lots to the Disposal location."""
+        self.ensure_one()
+        if self.stage not in ('sales_return', 'recall', 'customer_complaint'):
+            return super()._pharma_dispose_rejected_lot()
+        lots = self.lot_id | self.oos_investigation_id.lot_id
+        if self.stage == 'sales_return':
+            return_pickings = self.env['stock.picking'].sudo().search([
+                ('pharma_deviation_id', '=', self.id),
+                ('return_id', '!=', False),
+                ('picking_type_id.code', '=', 'incoming'),
+                ('state', '=', 'done'),
+            ])
+            lots |= return_pickings.mapped('move_line_ids.lot_id')
+        for lot in lots:
+            lot.sudo().action_reject_lot()
+            company = lot.company_id or self.env.company
+            dest = self._resolve_disposal_destination(company)
+            if not dest:
+                self.message_post(body=self.env._(
+                    'Deviation closed as Rejected, but no Disposal or Rejected Location '
+                    'is configured, so lot %s was not segregated.',
+                    lot.name,
+                ))
+                continue
+            picking = lot.sudo()._pharma_create_disposition_transfer(
+                dest,
+                origin=self.env._("Deviation Reject: %s", self.name),
+            )
+            if picking:
+                self.message_post(body=self.env._(
+                    "Lot %(lot)s moved to %(location)s via transfer %(picking)s.",
+                    lot=lot.name,
+                    location=dest.complete_name,
+                    picking=picking.name,
+                ))
+
     def _pharma_release_lot_to_storage_location(self, lot, deviation):
         """Restore lot status and move stock to its product's storage-class location."""
         if not lot:
@@ -110,7 +168,7 @@ class PharmaDeviation(models.Model):
                 ])
                 for picking in return_pickings:
                     if rec.disposition in ('release', 'reject'):
-                        decision = 'restock' if rec.disposition == 'release' else 'destroy'
+                        decision = 'restock' if rec.disposition == 'release' else 'dispose'
                         label = 'Release' if rec.disposition == 'release' else 'Reject'
                         picking.sudo().write({
                             'pharma_qa_decision': decision,
@@ -127,5 +185,28 @@ class PharmaDeviation(models.Model):
                 lots = rec.lot_id | return_pickings.mapped('move_line_ids.lot_id')
                 for lot in lots:
                     rec._pharma_release_lot_to_storage_location(lot, rec)
+            if rec.stage == 'recall':
+                recalls = self.env['pharma.recall'].sudo().search([
+                    '|',
+                    ('deviation_id', '=', rec.id),
+                    ('deviation_ids', 'in', rec.id),
+                ])
+                for recall in recalls:
+                    if recall.state == 'under_deviation':
+                        linked_devs = recall.deviation_ids | recall.deviation_id
+                        if all(d.status == 'closed' for d in linked_devs):
+                            recall.write({
+                                'state': 'completed',
+                                'qa_closed_by': self.env.user.id,
+                                'qa_closed_on': fields.Datetime.now(),
+                            })
+                            recall.message_post(body=self.env._(
+                                "Deviation %s closed (%s). Recall completed and QA closed by %s.",
+                                rec.name,
+                                dict(rec._fields['disposition'].selection).get(
+                                    rec.disposition, rec.disposition
+                                ),
+                                self.env.user.name,
+                            ))
         return res
 

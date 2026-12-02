@@ -30,7 +30,7 @@ class StockPicking(models.Model):
         selection=[
             ('pending', 'Pending QA'),
             ('restock', 'Restocked (Saleable)'),
-            ('destroy', 'Destroyed'),
+            ('dispose', 'Disposed'),
         ],
         string='Pharma QA Disposition',
         default='pending',
@@ -47,7 +47,7 @@ class StockPicking(models.Model):
         tracking=True,
         copy=False,
         ondelete='set null',
-        help='QA officer who approved restocking or destruction of this return.',
+        help='QA officer who approved restocking or disposal of this return.',
     )
     pharma_qa_decision_date = fields.Datetime(
         string='QA Decision Date',

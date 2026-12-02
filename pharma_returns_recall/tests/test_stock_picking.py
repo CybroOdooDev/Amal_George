@@ -195,14 +195,34 @@ class TestStockPicking(PharmaReturnsRecallCommon):
             5.0,
         )
 
-    def test_deviation_reject_sets_destroy_decision(self):
-        """Closing a sales return deviation as Reject sets pharma_qa_decision to destroy."""
+    def test_deviation_reject_sets_dispose_decision(self):
+        """Closing a sales return deviation as Reject sets pharma_qa_decision to dispose and moves stock to Disposal."""
+        disposal_loc = self.env['stock.location'].create({
+            'name': 'Disposal',
+            'usage': 'internal',
+            'location_id': self.warehouse.view_location_id.id,
+            'company_id': self.env.company.id,
+            'warehouse_id': self.warehouse.id,
+        })
         ret_picking = self._validate_return_with_wizard(
             self.near_expiry_lot, qty=4.0, return_type='near_expiry'
         )
         self._close_deviation(ret_picking.pharma_deviation_id, 'reject')
-        self.assertEqual(ret_picking.pharma_qa_decision, 'destroy')
+        self.assertEqual(ret_picking.pharma_qa_decision, 'dispose')
         self.assertEqual(ret_picking.pharma_qa_user_id, self.qa_user)
+        self.assertEqual(self.near_expiry_lot.lot_status, 'rejected')
+        self.assertEqual(
+            self.env['stock.quant']._get_available_quantity(
+                self.tablet, self.quarantine_loc, lot_id=self.near_expiry_lot
+            ),
+            0.0,
+        )
+        self.assertEqual(
+            self.env['stock.quant']._get_available_quantity(
+                self.tablet, disposal_loc, lot_id=self.near_expiry_lot
+            ),
+            4.0,
+        )
 
     def test_vendor_return_does_not_trigger_wizard_or_deviation(self):
         """Vendor returns validate directly without opening sales-return wizard or deviation."""

@@ -23,7 +23,6 @@ import logging
 from datetime import timedelta
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
-from odoo.tools import email_normalize, html2plaintext
 
 _logger = logging.getLogger(__name__)
 
@@ -316,33 +315,6 @@ class PharmaComplaint(models.Model):
                 days = company.pharma_complaint_minor_days or 15
             rec.response_deadline = rec.received_date + timedelta(days=days)
 
-    @api.model
-    def message_new(self, msg_dict, custom_values=None):
-        """Create a draft complaint from an incoming email to the complaints alias."""
-        defaults = dict(custom_values or {})
-        author_id = msg_dict.get('author_id')
-        if not author_id and msg_dict.get('email_from'):
-            email_norm = email_normalize(msg_dict['email_from'])
-            if email_norm:
-                partner = self.env['res.partner'].search([('email', 'ilike', email_norm)], limit=1)
-                if partner:
-                    author_id = partner.id
-        if author_id and not defaults.get('partner_id'):
-            defaults['partner_id'] = author_id
-
-        subject = (msg_dict.get('subject') or '').strip()
-        body_text = html2plaintext(msg_dict.get('body') or '').strip()
-        description = (
-            f"{subject}\n\n{body_text}".strip()
-            if subject
-            else (body_text or self.env._("Email complaint received."))
-        )
-        defaults.setdefault('description', description)
-        defaults.setdefault('source', 'email')
-        defaults.setdefault('received_date', fields.Date.today())
-        defaults.setdefault('state', 'new')
-        return super().message_new(msg_dict, custom_values=defaults)
-
     @api.model_create_multi
     def create(self, vals_list):
         """Assign sequence, send customer acknowledgement email, and dispatch PV alert if ADR."""
@@ -525,33 +497,4 @@ class PharmaComplaint(models.Model):
             'res_id': self.deviation_id.id,
             'view_mode': 'form',
         }
-
-    @api.model
-    def _cron_escalate_overdue_complaints(self):
-        """Cron job to identify overdue complaints and alert QA leadership."""
-        today = fields.Date.today()
-        overdue = self.search([
-            ('state', 'in', ('new', 'in_review')),
-            ('response_deadline', '<', today),
-        ])
-        qa_group = self.env.ref(
-            'pharmaceutical_base.group_pharma_qa_manager', raise_if_not_found=False
-        )
-        qa_users = qa_group.users if qa_group else self.env['res.users']
-        activity_type = self.env.ref('mail.mail_activity_data_todo', raise_if_not_found=False)
-
-        for complaint in overdue:
-            for qa_user in qa_users:
-                if activity_type:
-                    complaint.activity_schedule(
-                        activity_type_id=activity_type.id,
-                        user_id=qa_user.id,
-                        summary=self.env._('OVERDUE COMPLAINT: %s', complaint.name),
-                        note=self.env._(
-                            'Complaint %s (Class %s) has breached response deadline %s.',
-                            complaint.name,
-                            complaint.classification,
-                            complaint.response_deadline,
-                        ),
-                    )
 

@@ -107,6 +107,7 @@ class PharmaRecall(models.Model):
             ('notifying', 'Notifying Customers'),
             ('recovering', 'Stock Recovery'),
             ('recalled_stock', 'Recalled Stock'),
+            ('under_deviation', 'Under Deviation'),
             ('completed', 'Completed & QA Closed'),
             ('cancelled', 'Cancelled'),
         ],
@@ -431,23 +432,9 @@ class PharmaRecall(models.Model):
         for batch_line in self.batch_ids:
             batch_line.lot_id.sudo().action_recall_lot()
 
-        # 2. Raise Deviation with stage 'recall'
-        first_lot = self.batch_ids[:1].lot_id
-        deviation = self.env['pharma.deviation'].sudo().create({
-            'stage': 'recall',
-            'classification': 'critical',
-            'lot_id': first_lot.id if first_lot else False,
-            'description': self.env._(
-                "PRODUCT RECALL INITIATED (%s): %s", self.name, self.reason
-            ),
-        })
-        self.deviation_id = deviation
-        self.deviation_ids = [(4, deviation.id)]
         self.state = 'initiated'
         self.message_post(body=self.env._(
-            "PRODUCT RECALL INITIATED: Batches moved to RECALLED status. "
-            "Quality Deviation %s opened.",
-            deviation.name,
+            "PRODUCT RECALL INITIATED: Batches moved to RECALLED status."
         ))
 
     def action_send_notifications(self):
@@ -698,9 +685,9 @@ class PharmaRecall(models.Model):
             'pharmaceutical_base.group_pharma_role_qa',
             self.env._("Only QA can complete and close a product recall."),
         )
-        if self.state not in ('recovering', 'recalled_stock'):
+        if self.state not in ('recovering', 'recalled_stock', 'under_deviation'):
             raise UserError(self.env._(
-                "Only recalls in Stock Recovery or Recalled Stock can be closed."
+                "Only recalls in Stock Recovery, Recalled Stock, or Under Deviation can be closed."
             ))
 
         # 1. Check all customer notifications are acknowledged
@@ -799,6 +786,7 @@ class PharmaRecall(models.Model):
         if not self.deviation_id:
             self.deviation_id = deviation
         self.deviation_ids = [(4, deviation.id)]
+        self.state = 'under_deviation'
         self.message_post(body=self.env._(
             "Quality Deviation %s created from Recalled Stock.",
             deviation.name,

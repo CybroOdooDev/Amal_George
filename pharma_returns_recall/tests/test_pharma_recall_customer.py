@@ -19,7 +19,7 @@
 #    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests import tagged
 from .common import PharmaReturnsRecallCommon
 
@@ -43,6 +43,10 @@ class TestPharmaRecallCustomer(PharmaReturnsRecallCommon):
         })
         line = recall.customer_ids[0]
         self.assertEqual(line.unaccounted_qty, 15.0)
+        with self.assertRaises(UserError):
+            line.action_mark_acknowledged()
+        recall.with_user(self.qa_user).action_initiate()
+        recall.action_start_recovery()
         line.action_mark_acknowledged()
         self.assertEqual(line.acknowledgement_status, 'acknowledged')
         self.assertTrue(line.acknowledgement_date)

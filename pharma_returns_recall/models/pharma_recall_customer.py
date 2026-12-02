@@ -20,7 +20,7 @@
 #
 #############################################################################
 from odoo import api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tools import float_compare
 
 
@@ -136,8 +136,12 @@ class PharmaRecallCustomer(models.Model):
             rec.unaccounted_qty = max(0.0, (rec.delivered_qty or 0.0) - (rec.recovered_qty or 0.0))
 
     def action_mark_acknowledged(self):
-        """Mark customer response as acknowledged."""
+        """Mark customer response as acknowledged during Stock Recovery."""
         for rec in self:
+            if rec.recall_id.state != 'recovering':
+                raise UserError(self.env._(
+                    "Customer acknowledgement can only be recorded in the Stock Recovery state."
+                ))
             rec.acknowledgement_status = 'acknowledged'
             rec.acknowledgement_date = fields.Datetime.now()
 

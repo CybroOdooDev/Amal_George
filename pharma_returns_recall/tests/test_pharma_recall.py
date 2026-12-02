@@ -29,8 +29,8 @@ from .common import PharmaReturnsRecallCommon
 class TestPharmaRecall(PharmaReturnsRecallCommon):
     """Tests for pharma.recall lifecycle and reconciliation gates."""
 
-    def test_real_recall_sets_recalled_status_and_deviation(self):
-        """Real recall moves lot status to recalled and creates a deviation."""
+    def test_real_recall_sets_recalled_status_without_auto_deviation(self):
+        """Real recall moves lot status to recalled without auto-creating a deviation."""
         self.assertEqual(self.released_lot.lot_status, 'released')
         recall = self.env['pharma.recall'].create({
             'reason': 'Critical potency failure',
@@ -39,8 +39,8 @@ class TestPharmaRecall(PharmaReturnsRecallCommon):
         })
         recall.with_user(self.qa_user).action_initiate()
         self.assertEqual(self.released_lot.lot_status, 'recalled')
-        self.assertTrue(recall.deviation_id)
-        self.assertEqual(recall.deviation_id.stage, 'recall')
+        self.assertFalse(recall.deviation_id)
+        self.assertEqual(recall.deviation_count, 0)
         self.assertEqual(recall.state, 'initiated')
 
     def test_reconciliation_completion_gate(self):
@@ -58,14 +58,17 @@ class TestPharmaRecall(PharmaReturnsRecallCommon):
             })],
         })
         recall.with_user(self.qa_user).action_initiate()
-        recall.action_move_to_recalled_location()
+        cust_line = recall.customer_ids[0]
+        with self.assertRaises(UserError):
+            cust_line.action_mark_acknowledged()
+        recall.action_start_recovery()
         with self.assertRaises(ValidationError):
             recall.with_user(self.qa_user).action_close_recall()
-        cust_line = recall.customer_ids[0]
         cust_line.action_mark_acknowledged()
         with self.assertRaises(ValidationError):
             recall.with_user(self.qa_user).action_close_recall()
         cust_line.unaccounted_explanation = '20 units dispensed to patients.'
+        recall.action_move_to_recalled_location()
         recall.with_user(self.qa_user).action_close_recall()
         self.assertEqual(recall.state, 'completed')
         self.assertEqual(recall.qa_closed_by, self.qa_user)
@@ -155,10 +158,12 @@ class TestPharmaRecall(PharmaReturnsRecallCommon):
 
         action = recall.with_user(self.qa_user).action_create_deviation()
         self.assertEqual(action['res_model'], 'pharma.deviation')
-        self.assertEqual(recall.deviation_count, 2)
+        self.assertEqual(recall.state, 'under_deviation')
+        self.assertEqual(recall.deviation_count, 1)
+        self.assertEqual(recall.deviation_id.stage, 'recall')
         view_action = recall.action_view_deviation()
         self.assertEqual(view_action['res_model'], 'pharma.deviation')
-        self.assertEqual(view_action['view_mode'], 'list,form')
+        self.assertEqual(view_action['view_mode'], 'form')
 
     def test_recall_deviation_release_moves_to_storage_class_location(self):
         """Closing a recall deviation as Release restores lot_status and moves to storage class."""
@@ -187,6 +192,8 @@ class TestPharmaRecall(PharmaReturnsRecallCommon):
         recall.action_start_recovery()
         recall.action_move_to_recalled_location()
         recalled_loc = recall._get_recalled_location()
+        recall.with_user(self.qa_user).action_create_deviation()
+        self.assertEqual(recall.state, 'under_deviation')
 
         deviation = recall.deviation_id
         deviation.with_user(self.qa_user).action_investigate()
@@ -195,6 +202,8 @@ class TestPharmaRecall(PharmaReturnsRecallCommon):
         deviation.with_user(self.qa_user).write({'disposition': 'release'})
         deviation.with_user(self.qa_user).action_close()
 
+        self.assertEqual(recall.state, 'completed')
+        self.assertEqual(recall.qa_closed_by, self.qa_user)
         self.assertEqual(self.released_lot.lot_status, 'released')
         self.assertEqual(
             self.env['stock.quant']._get_available_quantity(

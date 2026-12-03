@@ -12,10 +12,19 @@
                              help="Designated quarantine location where returned goods are directed before QA review.">
                         <field name="pharma_returns_quarantine_location_id"/>
                     </setting>
-                    <setting id="pharma_recalled_location"
-                             string="Recalled Products Location"
-                             help="Designated location where recovered recalled products are segregated.">
-                        <field name="pharma_recalled_location_id"/>
+                    <setting id="pharma_complaint_recall_setting"
+                             string="Recall on Repeated Complaints"
+                             help="A draft recall is raised when this many complaints on one product arrive within the period (0 turns it off).">
+                        <div class="content-group">
+                            <div class="row mt8">
+                                <label for="pharma_complaint_recall_threshold" string="Complaints" class="col-lg-4 o_light_label"/>
+                                <field name="pharma_complaint_recall_threshold"/>
+                            </div>
+                            <div class="row">
+                                <label for="pharma_complaint_recall_days" string="Within (days)" class="col-lg-4 o_light_label"/>
+                                <field name="pharma_complaint_recall_days"/>
+                            </div>
+                        </div>
                     </setting>
                     <setting id="pharma_near_expiry_return_days_setting"
                              string="Near-Expiry Return Threshold (Days)"

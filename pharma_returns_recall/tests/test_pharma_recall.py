@@ -29,23 +29,31 @@ from .common import PharmaReturnsRecallCommon
 class TestPharmaRecall(PharmaReturnsRecallCommon):
     """Tests for pharma.recall lifecycle and reconciliation gates."""
 
-    def test_real_recall_sets_recalled_status_without_auto_deviation(self):
-        """Real recall moves lot status to recalled without auto-creating a deviation."""
+    def test_real_recall_sets_recalled_status(self):
+        """Initiating marks the batch Recalled; the deviation comes with the stock."""
         self.assertEqual(self.released_lot.lot_status, 'released')
         recall = self.env['pharma.recall'].create({
+            'cause': 'other', 'other_cause': 'Quality concern',
             'reason': 'Critical potency failure',
             'recall_class': 'class_1',
             'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
         })
         recall.with_user(self.qa_user).action_initiate()
         self.assertEqual(self.released_lot.lot_status, 'recalled')
-        self.assertFalse(recall.deviation_id)
-        self.assertEqual(recall.deviation_count, 0)
         self.assertEqual(recall.state, 'initiated')
+        self.assertFalse(recall.deviation_id)
+        self.recover(recall)
+        self.assertEqual(recall.state, 'recovery')
+        recall.action_move_to_recalled_location()
+        self.assertEqual(recall.state, 'qa_decision')
+        self.assertEqual(recall.deviation_id.stage, 'recall')
+        self.assertEqual(recall.deviation_id.classification, 'critical')
 
-    def test_reconciliation_completion_gate(self):
-        """Completion gate enforces acknowledgement and unaccounted justification."""
+    def test_reconciliation_gate_before_qa_decision(self):
+        """Recall needs every customer notified, acknowledged and, when stock is
+        recovered, every missing quantity explained."""
         recall = self.env['pharma.recall'].create({
+            'cause': 'other', 'other_cause': 'Quality concern',
             'reason': 'Defective seal recall',
             'recall_class': 'class_2',
             'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
@@ -54,23 +62,29 @@ class TestPharmaRecall(PharmaReturnsRecallCommon):
                 'lot_id': self.released_lot.id,
                 'delivered_qty': 100.0,
                 'acknowledgement_status': 'pending',
-                'recovered_qty': 80.0,
             })],
         })
-        recall.with_user(self.qa_user).action_initiate()
+        qa = recall.with_user(self.qa_user)
+        qa.action_initiate()
+        with self.assertRaisesRegex(UserError, 'Notify Customers'):
+            qa.action_start_recovery()
+        qa.action_send_notifications()
+        qa.action_start_recovery()
+        recall.recover_stock = True
         cust_line = recall.customer_ids[0]
-        with self.assertRaises(UserError):
-            cust_line.action_mark_acknowledged()
-        recall.action_start_recovery()
-        with self.assertRaises(ValidationError):
-            recall.with_user(self.qa_user).action_close_recall()
+        cust_line.recovered_qty = 80.0
+        with self.assertRaisesRegex(ValidationError, 'acknowledged'):
+            qa.action_move_to_recalled_location()
         cust_line.action_mark_acknowledged()
-        with self.assertRaises(ValidationError):
-            recall.with_user(self.qa_user).action_close_recall()
+        with self.assertRaisesRegex(ValidationError, 'explanation'):
+            qa.action_move_to_recalled_location()
         cust_line.unaccounted_explanation = '20 units dispensed to patients.'
-        recall.action_move_to_recalled_location()
-        recall.with_user(self.qa_user).action_close_recall()
-        self.assertEqual(recall.state, 'completed')
+        qa.action_move_to_recalled_location()
+        self.assertEqual(recall.state, 'qa_decision')
+        with self.assertRaisesRegex(UserError, 'Close deviation'):
+            qa.action_close_recall()
+        self.close_deviation(recall.deviation_id, 'reject')
+        self.assertEqual(recall.state, 'closed')
         self.assertEqual(recall.qa_closed_by, self.qa_user)
 
     def test_sold_lot_domain_filters_undelivered_lots(self):
@@ -80,17 +94,37 @@ class TestPharmaRecall(PharmaReturnsRecallCommon):
         domain = [('lot_status', '=', 'released'), ('is_sold', '=', True)]
         self.assertNotIn(self.released_lot, self.env['stock.lot'].search(domain))
 
-        self.create_outgoing_delivery(self.tablet, self.released_lot, qty=10.0)
+        delivery = self.create_outgoing_delivery(self.tablet, self.released_lot, qty=10.0)
         self.released_lot.invalidate_recordset(['is_sold'])
         self.assertTrue(self.released_lot.is_sold)
         matching_lots = self.env['stock.lot'].search(domain)
         self.assertIn(self.released_lot, matching_lots)
         self.assertNotIn(self.near_expiry_lot, matching_lots)
 
+        # Fully returned lot has net delivered qty = 0 and is no longer recallable.
+        ret = delivery.sudo()._create_return()
+        ret.sudo().action_confirm()
+        for move in ret.move_ids:
+            move.move_line_ids.sudo().unlink()
+            self.env['stock.move.line'].sudo().create({
+                'move_id': move.id, 'picking_id': ret.id,
+                'product_id': self.tablet.id, 'uom_id': self.tablet.uom_id.id,
+                'lot_id': self.released_lot.id, 'quantity': 10.0, 'picked': True,
+                'location_id': move.location_id.id,
+                'location_dest_id': move.location_dest_id.id,
+                'company_id': ret.company_id.id,
+            })
+            move.picked = True
+        ret.sudo()._action_done()
+        self.released_lot.invalidate_recordset(['is_sold'])
+        self.assertFalse(self.released_lot.is_sold)
+        self.assertNotIn(self.released_lot, self.env['stock.lot'].search(domain))
+
     def test_recall_validations_duplicate_batch_future_date_and_state(self):
         """Duplicate batch, future regulatory date, and invalid transitions are rejected."""
         with self.assertRaises(ValidationError):
             self.env['pharma.recall'].create({
+                'cause': 'other', 'other_cause': 'Quality concern',
                 'reason': 'Duplicate batch test',
                 'recall_class': 'class_2',
                 'batch_ids': [
@@ -98,13 +132,8 @@ class TestPharmaRecall(PharmaReturnsRecallCommon):
                     (0, 0, {'lot_id': self.released_lot.id}),
                 ],
             })
-        with self.assertRaises(ValidationError):
-            self.env['pharma.recall'].create({
-                'reason': 'Future date test',
-                'recall_class': 'class_2',
-                'regulator_notification_date': date.today() + timedelta(days=5),
-            })
         recall = self.env['pharma.recall'].create({
+            'cause': 'other', 'other_cause': 'Quality concern',
             'reason': 'State guard test',
             'recall_class': 'class_2',
             'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
@@ -112,109 +141,164 @@ class TestPharmaRecall(PharmaReturnsRecallCommon):
         with self.assertRaises(UserError):
             recall.action_start_recovery()
         with self.assertRaises(UserError):
+            recall.action_move_to_recalled_location()
+        with self.assertRaises(UserError):
             recall.with_user(self.qa_user).action_close_recall()
+        with self.assertRaisesRegex(UserError, 'only for a manufacturing defect'):
+            recall.with_user(self.qa_user).action_start_evaluation()
 
-    def test_move_to_recalled_location_transfers_recovered_and_internal_stock(self):
-        """Moving to Recalled Stock transfers recovered qty and internal lot stock to Recalled Products."""
+    def test_defect_recall_holds_recovered_and_internal_stock_then_release(self):
+        """Manufacturing defect: the recovered quantity and our own stock go to the
+        recall location; the deviation's Release puts them back in stock."""
         self.env['stock.quant']._update_available_quantity(
             self.tablet, self.stock_location, 25.0, lot_id=self.released_lot
         )
         recall = self.env['pharma.recall'].create({
             'reason': 'Recalled location transfer test',
             'recall_class': 'class_2',
+            'cause': 'manufacturing_defect',
             'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
             'customer_ids': [(0, 0, {
                 'partner_id': self.customer.id,
                 'lot_id': self.released_lot.id,
                 'delivered_qty': 40.0,
-                'recovered_qty': 15.0,
+                'acknowledgement_status': 'acknowledged',
+                'unaccounted_explanation': 'Dispensed.',
             })],
         })
-        recall.with_user(self.qa_user).action_initiate()
-        recall.action_start_recovery()
+        # Stands in for a confirmed CoA check (tested in test_pharma_complaint_cause).
+        recall.write({'state': 'initiated'})
+        self.released_lot.lot_status = 'recalled'
+        self.recover(recall, recovered=15.0)
         recall.action_move_to_recalled_location()
 
-        self.assertEqual(recall.state, 'recalled_stock')
-        data_loc = self.env.ref('pharma_returns_recall.stock_location_recalled_products')
-        recalled_loc = recall._get_recalled_location()
-        self.assertEqual(recalled_loc, data_loc)
-        self.assertEqual(recalled_loc.name, 'Recalled Products')
-
+        self.assertEqual(recall.state, 'qa_decision')
+        recall_loc = recall.location_dest_id
+        self.assertTrue(recall_loc)
         cust_line = recall.customer_ids[0]
-        self.assertTrue(cust_line.recovery_picking_id)
         self.assertEqual(cust_line.recovery_picking_id.state, 'done')
-        self.assertEqual(cust_line.recovery_picking_id.location_dest_id, recalled_loc)
+        self.assertEqual(cust_line.recovery_picking_id.location_dest_id, recall_loc)
         self.assertTrue(recall.internal_recovery_picking_ids)
         self.assertEqual(recall.recovery_picking_count, 2)
+        quant = self.env['stock.quant']
+        self.assertEqual(quant._get_available_quantity(
+            self.tablet, self.stock_location, lot_id=self.released_lot, strict=True), 0.0)
+        self.assertEqual(quant._get_available_quantity(
+            self.tablet, recall_loc, lot_id=self.released_lot), 40.0)
 
-        qty_in_stock = self.env['stock.quant']._get_available_quantity(
-            self.tablet, self.stock_location, lot_id=self.released_lot
-        )
-        self.assertEqual(qty_in_stock, 0.0)
-        qty_in_recalled = self.env['stock.quant']._get_available_quantity(
-            self.tablet, recalled_loc, lot_id=self.released_lot
-        )
-        self.assertEqual(qty_in_recalled, 40.0)
+        self.close_deviation(recall.deviation_id, 'release')
+        self.assertEqual(recall.state, 'closed')
+        self.assertEqual(self.released_lot.lot_status, 'released')
+        self.assertEqual(quant._get_available_quantity(
+            self.tablet, recall_loc, lot_id=self.released_lot), 0.0)
+        self.assertEqual(quant._get_available_quantity(
+            self.tablet, self.warehouse.lot_stock_id, lot_id=self.released_lot), 40.0)
 
-        action = recall.with_user(self.qa_user).action_create_deviation()
-        self.assertEqual(action['res_model'], 'pharma.deviation')
-        self.assertEqual(recall.state, 'under_deviation')
-        self.assertEqual(recall.deviation_count, 1)
-        self.assertEqual(recall.deviation_id.stage, 'recall')
-        view_action = recall.action_view_deviation()
-        self.assertEqual(view_action['res_model'], 'pharma.deviation')
-        self.assertEqual(view_action['view_mode'], 'form')
+        # Stock Moves smart button: the move lines of every recall transfer.
+        pickings = recall._pharma_stock_pickings()
+        self.assertEqual(recall.stock_move_count, len(pickings.move_ids))
+        action = recall.action_view_stock_moves()
+        self.assertEqual(action['res_model'], 'stock.move.line')
+        lines = self.env['stock.move.line'].search(action['domain'])
+        self.assertIn(recall_loc, lines.location_dest_id)
+        self.assertIn(recall_loc, lines.location_id)
 
-    def test_recall_deviation_release_moves_to_storage_class_location(self):
-        """Closing a recall deviation as Release restores lot_status and moves to storage class."""
-        cold_cat = self.env['stock.storage.category'].create({'name': 'Cold Test'})
-        cold_loc = self.env['stock.location'].create({
-            'name': 'Cold',
-            'usage': 'internal',
-            'location_id': self.stock_location.id,
-            'storage_category_id': cold_cat.id,
-            'company_id': self.env.company.id,
-        })
-        self.tablet.storage_category_id = cold_cat.id
-
+    def test_other_cause_holds_only_recovered_stock_then_reject(self):
+        """Other cause: only the recovered quantity comes in; Reject rejects the
+        batch and sends all its stock to Disposal."""
+        self.create_outgoing_delivery(self.tablet, self.released_lot, qty=10.0)
+        self.env['stock.quant']._update_available_quantity(
+            self.tablet, self.stock_location, 5.0, lot_id=self.released_lot)
         recall = self.env['pharma.recall'].create({
-            'reason': 'Recall release storage test',
-            'recall_class': 'class_2',
+            'reason': 'Wrong leaflet',
+            'cause': 'other', 'other_cause': 'Quality concern',
             'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
-            'customer_ids': [(0, 0, {
-                'partner_id': self.customer.id,
-                'lot_id': self.released_lot.id,
-                'delivered_qty': 20.0,
-                'recovered_qty': 10.0,
-            })],
         })
         recall.with_user(self.qa_user).action_initiate()
-        recall.action_start_recovery()
+        self.recover(recall, recovered=10.0)
         recall.action_move_to_recalled_location()
-        recalled_loc = recall._get_recalled_location()
-        recall.with_user(self.qa_user).action_create_deviation()
-        self.assertEqual(recall.state, 'under_deviation')
+        quant = self.env['stock.quant']
+        recall_loc = recall.location_dest_id
+        self.assertEqual(quant._get_available_quantity(
+            self.tablet, recall_loc, lot_id=self.released_lot), 10.0)
+        self.assertEqual(quant._get_available_quantity(
+            self.tablet, self.stock_location, lot_id=self.released_lot, strict=True), 5.0)
+        self.close_deviation(recall.deviation_id, 'reject')
+        disposal = self.warehouse._get_or_create_dispose_location()
+        self.assertEqual(self.released_lot.lot_status, 'rejected')
+        self.assertEqual(quant._get_available_quantity(
+            self.tablet, disposal, lot_id=self.released_lot), 15.0)
+        self.assertEqual(recall.state, 'closed')
 
-        deviation = recall.deviation_id
-        deviation.with_user(self.qa_user).action_investigate()
-        for capa in deviation.capa_ids:
-            capa.with_user(self.qa_user).write({'status': 'closed'})
-        deviation.with_user(self.qa_user).write({'disposition': 'release'})
-        deviation.with_user(self.qa_user).action_close()
+    def test_recover_stock_off_moves_no_customer_stock(self):
+        """Without Recover Stock the recovered quantity is not asked for."""
+        self.create_outgoing_delivery(self.tablet, self.released_lot, qty=6.0)
+        recall = self.env['pharma.recall'].create({
+            'reason': 'Precautionary notice',
+            'cause': 'other', 'other_cause': 'Quality concern',
+            'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
+        })
+        recall.with_user(self.qa_user).action_initiate()
+        self.recover(recall)
+        self.assertFalse(recall.recover_stock)
+        recall.action_move_to_recalled_location()
+        self.assertFalse(recall.customer_ids.recovery_picking_id)
+        self.assertEqual(recall.state, 'qa_decision')
+        with self.assertRaisesRegex(UserError, 'Recover Stock'):
+            recall.recover_stock = True
 
-        self.assertEqual(recall.state, 'completed')
-        self.assertEqual(recall.qa_closed_by, self.qa_user)
+    def test_cancel_releases_the_batch(self):
+        recall = self.env['pharma.recall'].create({
+            'cause': 'other', 'other_cause': 'Quality concern',
+            'reason': 'Created on the wrong batch',
+            'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
+        })
+        qa = recall.with_user(self.qa_user)
+        qa.action_initiate()
+        self.assertEqual(self.released_lot.lot_status, 'recalled')
+        qa.action_cancel()
+        self.assertEqual(recall.state, 'cancelled')
         self.assertEqual(self.released_lot.lot_status, 'released')
-        self.assertEqual(
-            self.env['stock.quant']._get_available_quantity(
-                self.tablet, recalled_loc, lot_id=self.released_lot
-            ),
-            0.0,
-        )
-        self.assertEqual(
-            self.env['stock.quant']._get_available_quantity(
-                self.tablet, cold_loc, lot_id=self.released_lot
-            ),
-            10.0,
-        )
+        other = self.env['pharma.recall'].create({
+            'cause': 'other', 'other_cause': 'Quality concern',
+            'reason': 'Too late to cancel',
+            'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
+        })
+        other.with_user(self.qa_user).action_initiate()
+        self.recover(other)
+        with self.assertRaisesRegex(UserError, 'before the Recovery'):
+            other.with_user(self.qa_user).action_cancel()
 
+    def test_recall_routes_to_storage_class_recalled_location(self):
+        """Recalling a lot moves recovered stock into the recalled location
+        matching the product's Storage Class (e.g., Recalled Ambient)."""
+        recalled_ambient = self.env.ref('pharma_returns_recall.stock_location_recalled_ambient')
+        self.assertEqual(
+            recalled_ambient.storage_category_id,
+            self.env.ref('pharmaceutical_distribution.storage_category_ambient'),
+        )
+        for xmlid in (
+            'pharma_returns_recall.stock_location_recalled_controlled_cool',
+            'pharma_returns_recall.stock_location_recalled_cold',
+            'pharma_returns_recall.stock_location_recalled_frozen',
+        ):
+            self.assertTrue(self.env.ref(xmlid).storage_category_id)
+
+        self.tablet.product_tmpl_id.storage_category_id = recalled_ambient.storage_category_id.id
+        self.create_outgoing_delivery(self.tablet, self.released_lot, qty=10.0)
+        recall = self.env['pharma.recall'].create({
+            'cause': 'transport',
+            'reason': 'Ambient excursion during transit',
+            'recall_class': 'class_2',
+            'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
+        })
+        recall.with_user(self.qa_user).action_initiate()
+        self.assertEqual(recall.location_dest_id, recalled_ambient)
+        self.recover(recall, qty=4.0)
+        recall.action_move_to_recalled_location()
+        Quant = self.env['stock.quant']
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, recalled_ambient, lot_id=self.released_lot), 4.0)
+        self.close_deviation(recall.deviation_id, 'release')
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, recalled_ambient, lot_id=self.released_lot), 0.0)

@@ -31,3 +31,4 @@ from . import test_res_config_settings
 from . import test_stock_lot
 from . import test_stock_picking
 
+from . import test_pharma_complaint_cause

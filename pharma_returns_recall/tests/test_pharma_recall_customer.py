@@ -19,7 +19,7 @@
 #    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 from .common import PharmaReturnsRecallCommon
 
@@ -31,6 +31,7 @@ class TestPharmaRecallCustomer(PharmaReturnsRecallCommon):
     def test_unaccounted_qty_and_acknowledgement(self):
         """Customer line computes unaccounted_qty and updates acknowledgement."""
         recall = self.env['pharma.recall'].create({
+            'cause': 'other', 'other_cause': 'Quality concern',
             'reason': 'Customer reconciliation line test',
             'recall_class': 'class_2',
             'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
@@ -43,10 +44,6 @@ class TestPharmaRecallCustomer(PharmaReturnsRecallCommon):
         })
         line = recall.customer_ids[0]
         self.assertEqual(line.unaccounted_qty, 15.0)
-        with self.assertRaises(UserError):
-            line.action_mark_acknowledged()
-        recall.with_user(self.qa_user).action_initiate()
-        recall.action_start_recovery()
         line.action_mark_acknowledged()
         self.assertEqual(line.acknowledgement_status, 'acknowledged')
         self.assertTrue(line.acknowledgement_date)
@@ -54,6 +51,7 @@ class TestPharmaRecallCustomer(PharmaReturnsRecallCommon):
     def test_recovered_qty_and_duplicate_validations(self):
         """Recovered qty cannot exceed delivered_qty or be negative, and lines cannot duplicate."""
         recall = self.env['pharma.recall'].create({
+            'cause': 'other', 'other_cause': 'Quality concern',
             'reason': 'Quantity validation test',
             'recall_class': 'class_2',
             'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],

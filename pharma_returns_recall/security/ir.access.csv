@@ -15,6 +15,9 @@ access_pharma_recall_customer_read,pharma.recall.customer.read,pharma.recall.cus
 access_pharma_recall_customer_user,pharma.recall.customer.user,pharma.recall.customer,pharmaceutical_base.group_pharma_role_user,crud,
 access_pharma_recall_customer_qa,pharma.recall.customer.qa,pharma.recall.customer,pharmaceutical_base.group_pharma_role_qa,crud,
 access_pharma_recall_customer_admin,pharma.recall.customer.admin,pharma.recall.customer,pharmaceutical_base.group_pharma_role_admin,crud,
+access_pharma_retention_check_line_read,pharma.retention.check.line.read,pharma.retention.check.line,pharmaceutical_base.group_pharma_user,r,
+access_pharma_retention_check_line_qa,pharma.retention.check.line.qa,pharma.retention.check.line,pharmaceutical_base.group_pharma_role_qa,crud,
+access_pharma_retention_check_line_admin,pharma.retention.check.line.admin,pharma.retention.check.line,pharmaceutical_base.group_pharma_role_admin,crud,
 access_pharma_return_reason_wizard,pharma.return.reason.wizard.user,pharma.return.reason.wizard,base.group_user,crud,
 pharma_complaint_comp_rule,Pharma Complaint Multi-Company,pharma.complaint,,crud,"[('company_id', 'in', company_ids)]"
 pharma_recall_comp_rule,Pharma Recall Multi-Company,pharma.recall,,crud,"[('company_id', 'in', company_ids)]"

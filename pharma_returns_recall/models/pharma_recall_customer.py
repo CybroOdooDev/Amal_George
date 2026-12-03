@@ -20,7 +20,7 @@
 #
 #############################################################################
 from odoo import api, fields, models
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import ValidationError
 from odoo.tools import float_compare
 
 
@@ -106,6 +106,15 @@ class PharmaRecallCustomer(models.Model):
         default=0.0,
         help='Quantity of stock successfully retrieved or returned by this customer.',
     )
+    returned_qty = fields.Float(
+        string='Returned Quantity',
+        digits='Product Unit of Measure',
+        readonly=True,
+        default=0.0,
+        copy=False,
+        help='Part of the Recovered Quantity received through return transfers '
+             '(already in our warehouse).',
+    )
     unaccounted_qty = fields.Float(
         string='Unaccounted Quantity',
         digits='Product Unit of Measure',
@@ -136,16 +145,13 @@ class PharmaRecallCustomer(models.Model):
             rec.unaccounted_qty = max(0.0, (rec.delivered_qty or 0.0) - (rec.recovered_qty or 0.0))
 
     def action_mark_acknowledged(self):
-        """Mark customer response as acknowledged during Stock Recovery."""
+        """Mark customer response as acknowledged."""
         for rec in self:
-            if rec.recall_id.state != 'recovering':
-                raise UserError(self.env._(
-                    "Customer acknowledgement can only be recorded in the Stock Recovery state."
-                ))
             rec.acknowledgement_status = 'acknowledged'
             rec.acknowledgement_date = fields.Datetime.now()
 
-    @api.constrains('recovered_qty', 'delivered_qty', 'gross_delivered_qty', 'previously_recovered_qty')
+    @api.constrains('recovered_qty', 'returned_qty', 'delivered_qty', 'gross_delivered_qty',
+                    'previously_recovered_qty')
     def _check_quantities(self):
         """Ensure quantities are non-negative and recovered_qty does not exceed delivered_qty."""
         for rec in self:
@@ -156,6 +162,10 @@ class PharmaRecallCustomer(models.Model):
                 or (rec.previously_recovered_qty or 0.0) < 0
             ):
                 raise ValidationError(self.env._("Recall customer quantities cannot be negative."))
+            if float_compare(rec.returned_qty, rec.recovered_qty, precision_digits=2) > 0:
+                raise ValidationError(self.env._(
+                    "%(partner)s already returned %(qty)s: the recovered quantity cannot be "
+                    "lower.", partner=rec.partner_id.display_name, qty=rec.returned_qty))
             if float_compare(
                 rec.recovered_qty or 0.0,
                 rec.delivered_qty or 0.0,

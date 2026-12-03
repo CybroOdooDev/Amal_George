@@ -5,6 +5,7 @@ from . import stock_lot
 from . import stock_picking
 from . import pharma_deviation
 from . import pharma_retention_withdrawal
+from . import pharma_retention_check_line
 from . import pharma_audit_trail
 from . import pharma_complaint
 from . import pharma_recall

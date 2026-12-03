@@ -14,14 +14,12 @@
                             <tr>
                                 <th style="width: 25%;">Recall Classification</th>
                                 <td><span t-field="doc.recall_class"/></td>
-                                <th style="width: 25%;">Recall Level</th>
-                                <td><span t-field="doc.recall_level"/></td>
+                                <th style="width: 25%;">Destination Location</th>
+                                <td><span t-field="doc.location_dest_id"/></td>
                             </tr>
                             <tr>
-                                <th>Health Authority Notice</th>
-                                <td><span t-field="doc.regulator_reference"/> (<span t-field="doc.regulator_notification_date"/>)</td>
                                 <th>Reconciliation Status</th>
-                                <td><strong><t t-out="'%.2f' % doc.mock_reconciled_percentage"/>%</strong></td>
+                                <td colspan="3"><strong><t t-out="'%.2f' % doc.mock_reconciled_percentage"/>%</strong></td>
                             </tr>
                         </table>
 

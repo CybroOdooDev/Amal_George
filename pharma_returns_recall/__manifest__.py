@@ -20,17 +20,16 @@
 #
 #############################################################################
 {
-    'name': 'Pharmaceutical ERP — Delivery, Returns & Recall',
-    'version': '20.0.1.0.0',
+    'name': 'Pharmaceutical ERP — Returns, Complaints & Recall',
+    'version': '20.0.1.10.0',
     'category': 'Manufacturing',
     'summary': (
         'Post-dispatch pharma operations: sales returns, '
         'complaints, and product recalls.'
     ),
-    'description': """Post-dispatch pharmaceutical governance:
-- Sales Returns: Returned goods routed to Returns Quarantine with mandatory return reason capture, linked Quality Deviations, and QA-controlled release to storage-class locations or disposal.
-- Customer Complaints: Complaint intake linked to customer deliveries, pharmacovigilance (ADR) escalation, and Quality Deviation investigation with storage-class release or disposal.
-- Product Recalls: Class I/II/III recalls with batch genealogy search, customer traceability and reconciliation, stock recovery to Recalled Products, retention sample withdrawal, and deviation-driven QA closure.""",
+    'description': """Post-dispatch pharmaceutical governance: sales returns routed to returns quarantine with QA-approved
+restock or destruction, customer complaints with pharmacovigilance (ADR) escalation,
+and Class I/II/III product recalls with mock drill capability.""",
     'author': 'Cybrosys Techno Solutions',
     'company': 'Cybrosys Techno Solutions',
     'maintainer': 'Cybrosys Techno Solutions',
@@ -41,6 +40,8 @@
         'account',
         'mail',
         'pharmaceutical_base',
+        'pharmaceutical_distribution',
+        'pharma_dispatch',
         'pharma_traceability_coa',
         'pharma_capa_deviation',
         'pharma_retention_sample',

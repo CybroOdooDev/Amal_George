@@ -31,6 +31,7 @@ class TestPharmaRecallBatch(PharmaReturnsRecallCommon):
         """Recall batch line computes total delivered quantity from outgoing moves."""
         self.create_outgoing_delivery(self.tablet, self.released_lot, qty=75.0)
         recall = self.env['pharma.recall'].create({
+            'cause': 'other', 'other_cause': 'Quality concern',
             'reason': 'Batch delivery quantity verification',
             'recall_class': 'class_2',
             'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
@@ -62,12 +63,13 @@ class TestPharmaRecallBatch(PharmaReturnsRecallCommon):
         ret_picking.sudo()._action_done()
 
         recall = self.env['pharma.recall'].create({
+            'cause': 'other', 'other_cause': 'Quality concern',
             'reason': 'Partial return net delivered qty check',
             'recall_class': 'class_2',
             'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
         })
         self.assertEqual(recall.batch_ids[0].total_delivered_qty, 99.0)
-        recall.action_populate_customer_list()
+        recall._pharma_populate_customer_list()
         self.assertEqual(recall.customer_ids[0].gross_delivered_qty, 99.0)
         self.assertEqual(recall.customer_ids[0].previously_recovered_qty, 0.0)
         self.assertEqual(recall.customer_ids[0].delivered_qty, 99.0)

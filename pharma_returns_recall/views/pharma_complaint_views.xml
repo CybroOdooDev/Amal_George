@@ -12,6 +12,8 @@
                 <field name="source" optional="show"/>
                 <field name="received_by_id" optional="show"/>
                 <field name="classification" widget="badge" decoration-danger="classification == 'critical'" decoration-warning="classification == 'major'"/>
+                <field name="cause" optional="show"/>
+                <field name="recall_id" optional="show"/>
                 <field name="received_date"/>
                 <field name="response_deadline"/>
                 <field name="is_adr" string="ADR" widget="boolean_toggle"/>
@@ -28,18 +30,26 @@
             <form string="Customer Complaint">
                 <header>
                     <button name="action_investigate" string="Start Review" type="object" class="oe_highlight" invisible="state != 'new'"/>
-                    <button name="action_raise_deviation" string="Raise Deviation" type="object" class="btn-warning" invisible="state != 'in_review' or deviation_id != False"/>
+                    <button name="action_process_stock" string="Process Stock" type="object" class="oe_highlight"
+                            invisible="state != 'in_review' or stock_processed or recall_id or cause != 'transport'"
+                            groups="pharmaceutical_base.group_pharma_role_qa"/>
                     <button name="action_send_reply" string="Record / Send Reply" type="object" class="oe_highlight" invisible="state != 'in_review'"/>
                     <button name="action_close" string="Close Complaint" type="object" class="btn-success" invisible="state == 'closed'"/>
                     <field name="state" widget="statusbar" statusbar_visible="new,in_review,reply_sent,closed"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_view_deviation" type="object" class="oe_stat_button" icon="warning" invisible="not deviation_id">
+                        <button name="action_view_stock_pickings" type="object" class="oe_stat_button" icon="local_shipping" invisible="not stock_picking_count">
+                            <field name="stock_picking_count" widget="statinfo" string="Transfers"/>
+                        </button>
+                        <button name="action_view_recall" type="object" class="oe_stat_button" icon="undo" invisible="not recall_id">
                             <div class="o_stat_info">
-                                <span class="o_stat_text">Deviation</span>
+                                <span class="o_stat_text">Recall</span>
                             </div>
                         </button>
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="not recall_id">
+                        Repeated complaints on this product raised recall <field name="recall_id" readonly="1" class="oe_inline"/>: the stock is handled by the recall.
                     </div>
                     <div class="oe_title">
                         <label for="name" string="Complaint Reference"/>
@@ -65,6 +75,20 @@
                             <field name="reply_date" readonly="1"/>
                         </group>
                     </group>
+                    <group string="Cause">
+                        <group>
+                            <field name="cause" required="1" readonly="state == 'closed' or stock_processed"/>
+                            <field name="customer_cause" invisible="cause != 'other'" required="cause == 'other'" readonly="state == 'closed'"
+                                   placeholder="What happened at this customer..."/>
+                            <field name="quantity" invisible="cause in (False, 'other')" readonly="state == 'closed' or stock_processed"/>
+                            <field name="delivered_qty" invisible="cause in (False, 'other') or not picking_id"/>
+                            <field name="stock_processed" invisible="cause in (False, 'other')"/>
+                        </group>
+                        <group>
+                            <field name="transport_proof" widget="image" invisible="cause != 'transport'" readonly="state == 'closed' or stock_processed"
+                                   options="{'size': [0, 90], 'zoom': true}"/>
+                        </group>
+                    </group>
                     <group string="Pharmacovigilance (ADR)">
                         <group>
                             <field name="is_adr" widget="boolean_toggle" readonly="state == 'closed'"/>
@@ -80,10 +104,7 @@
                         <page string="Investigation &amp; Resolution" name="resolution">
                             <group string="Official Response to Customer">
                                 <field name="reply_text" readonly="state in ('reply_sent', 'closed')" placeholder="Summary of quality investigation and resolution sent to customer..."/>
-                                <field name="closure_justification" invisible="state == 'new'" readonly="state == 'closed'" placeholder="Provide justification if closed without a resolved quality deviation..."/>
-                            </group>
-                            <group string="Traceability Links">
-                                <field name="deviation_id" readonly="1"/>
+                                <field name="closure_justification" invisible="state == 'new'" readonly="state == 'closed'" placeholder="Provide closure justification..."/>
                             </group>
                         </page>
                     </notebook>
@@ -106,10 +127,12 @@
                 <filter name="filter_investigation" string="In Review" domain="[('state', '=', 'in_review')]"/>
                 <filter name="filter_critical" string="Critical" domain="[('classification', '=', 'critical')]"/>
                 <filter name="filter_adr" string="Adverse Drug Reaction (ADR)" domain="[('is_adr', '=', True)]"/>
+                <filter name="filter_recall" string="Raised a Recall" domain="[('recall_id', '!=', False)]"/>
                 <group>
                     <filter name="group_source" string="Complaint Source" context="{'group_by': 'source'}"/>
                     <filter name="group_classification" string="Severity Classification" context="{'group_by': 'classification'}"/>
                     <filter name="group_product" string="Product" context="{'group_by': 'product_id'}"/>
+                    <filter name="group_cause" string="Cause" context="{'group_by': 'cause'}"/>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                 </group>
             </search>

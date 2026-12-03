@@ -40,173 +40,43 @@ class PharmaDeviation(models.Model):
         help='Investigation and resolution lifecycle stage of the deviation.',
     )
 
-    def _resolve_storage_class_destination(self, lot, company):
-        """Return the storage-class location for the lot's product, or warehouse stock."""
-        warehouse = self.env['stock.warehouse'].sudo().search(
-            [('company_id', '=', company.id)], limit=1
-        )
-        stock_loc = (
-            warehouse.lot_stock_id
-            if warehouse and warehouse.lot_stock_id
-            else self.env['stock.location'].sudo().search([
-                ('company_id', 'in', [company.id, False]),
-                ('usage', '=', 'internal'),
-                ('name', 'ilike', 'Stock'),
-            ], limit=1)
-        )
-        required_cat = lot.product_id.storage_category_id
-        if required_cat:
-            if stock_loc:
-                putaway = stock_loc._get_putaway_strategy(lot.product_id)
-                if putaway and putaway.storage_category_id == required_cat:
-                    return putaway
-            cat_loc = self.env['stock.location'].sudo().search([
-                ('usage', '=', 'internal'),
-                ('storage_category_id', '=', required_cat.id),
-                ('company_id', 'in', [company.id, False]),
-            ], limit=1, order='complete_name')
-            if cat_loc:
-                return cat_loc
-        return stock_loc
+    def _pharma_recalls(self):
+        return self.env['pharma.recall'].sudo().search([('deviation_id', 'in', self.ids)])
 
-    def _resolve_disposal_destination(self, company):
-        """Return the warehouse Disposal location, or fall back to Rejected location."""
-        warehouse = self.env['stock.warehouse'].sudo().search(
-            [('company_id', '=', company.id)], limit=1
-        )
-        if warehouse and 'dispose_location_id' in warehouse._fields:
-            return warehouse.dispose_location_id or warehouse.sudo()._get_or_create_dispose_location()
-        domain = [
-            ('usage', '=', 'internal'),
-            ('name', 'ilike', 'dispos'),
-            ('company_id', 'in', [company.id, False]),
-        ]
-        if warehouse:
-            dispose_loc = self.env['stock.location'].sudo().search(
-                domain + [('warehouse_id', '=', warehouse.id)], limit=1
-            )
-            if dispose_loc:
-                return dispose_loc
-        dispose_loc = self.env['stock.location'].sudo().search(domain, limit=1)
-        return dispose_loc or company.pharma_rejected_location_id
+    def _pharma_return_pickings(self):
+        return self.env['stock.picking'].sudo().search([
+            ('pharma_deviation_id', 'in', self.ids), ('return_id', '!=', False)])
 
     def _pharma_dispose_rejected_lot(self):
-        """Move rejected post-dispatch deviation lots to the Disposal location."""
-        self.ensure_one()
-        if self.stage not in ('sales_return', 'recall', 'customer_complaint'):
-            return super()._pharma_dispose_rejected_lot()
-        lots = self.lot_id | self.oos_investigation_id.lot_id
-        if self.stage == 'sales_return':
-            return_pickings = self.env['stock.picking'].sudo().search([
-                ('pharma_deviation_id', '=', self.id),
-                ('return_id', '!=', False),
-                ('picking_type_id.code', '=', 'incoming'),
-                ('state', '=', 'done'),
-            ])
-            lots |= return_pickings.mapped('move_line_ids.lot_id')
-        for lot in lots:
-            lot.sudo().action_reject_lot()
-            company = lot.company_id or self.env.company
-            dest = self._resolve_disposal_destination(company)
-            if not dest:
-                self.message_post(body=self.env._(
-                    'Deviation closed as Rejected, but no Disposal or Rejected Location '
-                    'is configured, so lot %s was not segregated.',
-                    lot.name,
-                ))
-                continue
-            picking = lot.sudo()._pharma_create_disposition_transfer(
-                dest,
-                origin=self.env._("Deviation Reject: %s", self.name),
-            )
-            if picking:
-                self.message_post(body=self.env._(
-                    "Lot %(lot)s moved to %(location)s via transfer %(picking)s.",
-                    lot=lot.name,
-                    location=dest.complete_name,
-                    picking=picking.name,
-                ))
-
-    def _pharma_release_lot_to_storage_location(self, lot, deviation):
-        """Restore lot status and move stock to its product's storage-class location."""
-        if not lot:
+        """A recall deviation: the recall sends its own stock to Disposal. A
+        sales return deviation: only the returned stock goes to Disposal (the
+        batch itself is not rejected)."""
+        if self.stage == 'recall' and self._pharma_recalls():
             return False
-        if lot.lot_status in ('recalled', 'on_hold', 'quarantine'):
-            lot.sudo().write({'lot_status': 'released'})
-        company = lot.company_id or self.env.company
-        dest = self._resolve_storage_class_destination(lot, company)
-        if not dest:
+        if self.stage == 'sales_return' and self._pharma_return_pickings():
             return False
-        picking = lot.sudo()._pharma_create_disposition_transfer(
-            dest,
-            origin=self.env._("Deviation Release: %s", deviation.name),
-            keep_inside=True,
-        )
-        if picking:
-            deviation.message_post(body=self.env._(
-                "Lot %(lot)s moved to %(location)s via transfer %(picking)s.",
-                lot=lot.name,
-                location=dest.complete_name,
-                picking=picking.name,
-            ))
-        return picking
+        return super()._pharma_dispose_rejected_lot()
 
     def action_close(self):
-        """Move released products to their storage-class location and update return QA state."""
+        """Apply QA return disposition (restock or disposal) when closing a sales
+        return deviation; a recall deviation releases or disposes the recalled
+        stock and closes its recall."""
         res = super().action_close()
+        # Elevated after the QA check of super(): sudo keeps the closing user.
+        self.filtered(lambda d: d.stage == 'recall')._pharma_recalls()._pharma_apply_qa_decision()
         for rec in self:
-            if rec.stage not in ('sales_return', 'recall', 'customer_complaint'):
+            if rec.stage != 'sales_return':
                 continue
-            return_pickings = self.env['stock.picking']
-            if rec.stage == 'sales_return':
-                return_pickings = self.env['stock.picking'].search([
-                    ('pharma_deviation_id', '=', rec.id),
-                    ('return_id', '!=', False),
-                    ('picking_type_id.code', '=', 'incoming'),
-                    ('state', '=', 'done'),
-                    ('pharma_qa_decision', '=', 'pending'),
-                ])
-                for picking in return_pickings:
-                    if rec.disposition in ('release', 'reject'):
-                        decision = 'restock' if rec.disposition == 'release' else 'dispose'
-                        label = 'Release' if rec.disposition == 'release' else 'Reject'
-                        picking.sudo().write({
-                            'pharma_qa_decision': decision,
-                            'pharma_qa_user_id': self.env.user.id,
-                            'pharma_qa_decision_date': fields.Datetime.now(),
-                        })
-                        picking.message_post(body=self.env._(
-                            "QA Decision: Deviation %s closed as %s by %s.",
-                            rec.name,
-                            label,
-                            self.env.user.name,
-                        ))
-            if rec.disposition == 'release':
-                lots = rec.lot_id | return_pickings.mapped('move_line_ids.lot_id')
-                for lot in lots:
-                    rec._pharma_release_lot_to_storage_location(lot, rec)
-            if rec.stage == 'recall':
-                recalls = self.env['pharma.recall'].sudo().search([
-                    '|',
-                    ('deviation_id', '=', rec.id),
-                    ('deviation_ids', 'in', rec.id),
-                ])
-                for recall in recalls:
-                    if recall.state == 'under_deviation':
-                        linked_devs = recall.deviation_ids | recall.deviation_id
-                        if all(d.status == 'closed' for d in linked_devs):
-                            recall.write({
-                                'state': 'completed',
-                                'qa_closed_by': self.env.user.id,
-                                'qa_closed_on': fields.Datetime.now(),
-                            })
-                            recall.message_post(body=self.env._(
-                                "Deviation %s closed (%s). Recall completed and QA closed by %s.",
-                                rec.name,
-                                dict(rec._fields['disposition'].selection).get(
-                                    rec.disposition, rec.disposition
-                                ),
-                                self.env.user.name,
-                            ))
+            return_pickings = self.env['stock.picking'].search([
+                ('pharma_deviation_id', '=', rec.id),
+                ('return_id', '!=', False),
+                ('state', '=', 'done'),
+                ('pharma_qa_decision', '=', 'pending'),
+            ])
+            for picking in return_pickings:
+                if rec.disposition == 'release':
+                    picking.action_pharma_qa_restock()
+                elif rec.disposition == 'reject':
+                    picking._pharma_dispose_returned_stock()
         return res
 

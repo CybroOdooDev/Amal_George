@@ -111,17 +111,17 @@ class TestStockPicking(PharmaReturnsRecallCommon):
             action['context']
         ).create({
             'pharma_return_type': 'damaged',
-            'pharma_return_reason': 'Customer returned damaged outer box',
+            'pharma_return_reason': 'Customer rejected damaged outer box',
         })
         wizard.action_confirm_and_validate()
         self.assertEqual(ret_picking.state, 'done')
         self.assertEqual(ret_picking.pharma_return_type, 'damaged')
-        self.assertEqual(ret_picking.pharma_return_reason, 'Customer returned damaged outer box')
+        self.assertEqual(ret_picking.pharma_return_reason, 'Customer rejected damaged outer box')
         self.assertTrue(ret_picking.pharma_deviation_id)
         self.assertEqual(ret_picking.pharma_deviation_id.stage, 'sales_return')
         self.assertEqual(ret_picking.pharma_deviation_id.lot_id, self.released_lot)
         self.assertIn(
-            'Customer returned damaged outer box',
+            'Customer rejected damaged outer box',
             ret_picking.pharma_deviation_id.description,
         )
 
@@ -155,127 +155,152 @@ class TestStockPicking(PharmaReturnsRecallCommon):
         wizard.action_confirm_and_validate()
         return ret_picking
 
-    def _close_deviation(self, deviation, disposition):
-        """Investigate, close CAPAs, and close a deviation with the given disposition."""
-        deviation.with_user(self.qa_user).action_investigate()
-        for capa in deviation.capa_ids:
-            capa.with_user(self.qa_user).write({'status': 'closed'})
-        deviation.with_user(self.qa_user).write({'disposition': disposition})
-        deviation.with_user(self.qa_user).action_close()
-
-    def test_deviation_release_sets_restock_decision(self):
-        """Closing a sales return deviation as Release moves stock to storage-class location."""
-        ambient_cat = self.env['stock.storage.category'].create({'name': 'Ambient Test'})
-        ambient_loc = self.env['stock.location'].create({
-            'name': 'Ambient',
-            'usage': 'internal',
-            'location_id': self.stock_location.id,
-            'storage_category_id': ambient_cat.id,
-            'company_id': self.env.company.id,
-        })
-        self.tablet.storage_category_id = ambient_cat.id
-
+    def test_deviation_release_auto_restocks_return(self):
+        """Closing a sales return deviation as Release automatically restocks the return."""
         ret_picking = self._validate_return_with_wizard(self.released_lot, qty=5.0)
         self.assertEqual(ret_picking.pharma_qa_decision, 'pending')
         self.assertTrue(ret_picking.pharma_deviation_id)
 
-        self._close_deviation(ret_picking.pharma_deviation_id, 'release')
+        self.close_deviation(ret_picking.pharma_deviation_id, 'release')
         self.assertEqual(ret_picking.pharma_qa_decision, 'restock')
         self.assertEqual(ret_picking.pharma_qa_user_id, self.qa_user)
-        self.assertEqual(
-            self.env['stock.quant']._get_available_quantity(
-                self.tablet, self.quarantine_loc, lot_id=self.released_lot
-            ),
-            0.0,
+        qty_quarantine = self.env['stock.quant']._get_available_quantity(
+            self.tablet, self.quarantine_loc, lot_id=self.released_lot
         )
-        self.assertEqual(
-            self.env['stock.quant']._get_available_quantity(
-                self.tablet, ambient_loc, lot_id=self.released_lot
-            ),
-            5.0,
-        )
+        self.assertEqual(qty_quarantine, 0.0)
 
-    def test_deviation_reject_sets_dispose_decision(self):
-        """Closing a sales return deviation as Reject sets pharma_qa_decision to dispose and moves stock to Disposal."""
-        disposal_loc = self.env['stock.location'].create({
-            'name': 'Disposal',
+    def test_deviation_release_restocks_to_storage_class_location(self):
+        """Closing a sales return deviation as Release routes the returned
+        product to the warehouse location matching its Storage Class."""
+        storage_cat = self.env['stock.storage.category'].create({
+            'name': 'Controlled Ambient',
+            'company_id': self.env.company.id,
+        })
+        storage_loc = self.env['stock.location'].create({
+            'name': 'Ambient Release Zone',
             'usage': 'internal',
             'location_id': self.warehouse.view_location_id.id,
+            'storage_category_id': storage_cat.id,
             'company_id': self.env.company.id,
-            'warehouse_id': self.warehouse.id,
         })
+        self.tablet.product_tmpl_id.storage_category_id = storage_cat.id
+        ret_picking = self._validate_return_with_wizard(self.released_lot, qty=5.0)
+        ret_picking.write({
+            'pharma_temperature_history_attachment': b'temp-log-ok',
+            'pharma_temperature_history_filename': 'temp.csv',
+        })
+
+        self.close_deviation(ret_picking.pharma_deviation_id, 'release')
+        self.assertEqual(ret_picking.pharma_qa_decision, 'restock')
+        Quant = self.env['stock.quant']
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, self.quarantine_loc, lot_id=self.released_lot), 0.0)
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, storage_loc, lot_id=self.released_lot), 5.0)
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, self.warehouse.lot_stock_id, lot_id=self.released_lot), 0.0)
+
+    def test_deviation_reject_moves_to_disposal_and_blocks_near_expiry_release(self):
+        """Near-expiry return cannot close as Release; Reject moves the returned
+        stock to the Disposal location (nothing scrapped, batch not rejected)."""
         ret_picking = self._validate_return_with_wizard(
             self.near_expiry_lot, qty=4.0, return_type='near_expiry'
         )
-        self._close_deviation(ret_picking.pharma_deviation_id, 'reject')
-        self.assertEqual(ret_picking.pharma_qa_decision, 'dispose')
-        self.assertEqual(ret_picking.pharma_qa_user_id, self.qa_user)
-        self.assertEqual(self.near_expiry_lot.lot_status, 'rejected')
-        self.assertEqual(
-            self.env['stock.quant']._get_available_quantity(
-                self.tablet, self.quarantine_loc, lot_id=self.near_expiry_lot
-            ),
-            0.0,
-        )
-        self.assertEqual(
-            self.env['stock.quant']._get_available_quantity(
-                self.tablet, disposal_loc, lot_id=self.near_expiry_lot
-            ),
-            4.0,
-        )
+        deviation = ret_picking.pharma_deviation_id
+        deviation.with_user(self.qa_user).action_investigate()
+        for capa in deviation.capa_ids:
+            capa.with_user(self.qa_user).write({'status': 'closed'})
+        deviation.with_user(self.qa_user).write({'disposition': 'release'})
+        with self.assertRaises(ValidationError):
+            deviation.with_user(self.qa_user).action_close()
 
-    def test_vendor_return_does_not_trigger_wizard_or_deviation(self):
-        """Vendor returns validate directly without opening sales-return wizard or deviation."""
-        supplier_loc = self.env.ref('stock.stock_location_suppliers')
-        in_picking = self.env['stock.picking'].create({
-            'partner_id': self.customer.id,
-            'picking_type_id': self.warehouse.in_type_id.id,
-            'location_id': supplier_loc.id,
-            'location_dest_id': self.stock_location.id,
+        deviation.with_user(self.qa_user).write({'disposition': 'reject'})
+        deviation.with_user(self.qa_user).action_close()
+        self.assertEqual(ret_picking.pharma_qa_decision, 'dispose')
+        Quant = self.env['stock.quant']
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, self.quarantine_loc, lot_id=self.near_expiry_lot), 0.0)
+        disposal = self.warehouse._get_or_create_dispose_location()
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, disposal, lot_id=self.near_expiry_lot), 4.0)
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, self.env.company.scrap_location_id, lot_id=self.near_expiry_lot), 0.0)
+        self.assertNotEqual(self.near_expiry_lot.lot_status, 'rejected')
+        self.assertFalse(hasattr(ret_picking, 'action_pharma_qa_destroy'))
+
+    def test_deviation_reject_disposes_full_qty_even_when_reserved_in_quarantine(self):
+        """Closing a sales return deviation as Reject unreserves any open transfer
+        holding part of the returned lot in quarantine and disposes the full qty."""
+        ret_picking = self._validate_return_with_wizard(self.released_lot, qty=5.0)
+        int_type = self.env['stock.picking.type'].search([
+            ('code', '=', 'internal'), ('company_id', '=', self.env.company.id),
+        ], limit=1)
+        blocker = self.env['stock.picking'].sudo().create({
+            'picking_type_id': int_type.id,
+            'location_id': self.quarantine_loc.id,
+            'location_dest_id': self.warehouse.lot_stock_id.id,
+            'company_id': self.env.company.id,
             'move_ids': [(0, 0, {
                 'product_id': self.tablet.id,
-                'product_uom_qty': 10.0,
+                'product_uom_qty': 1.0,
                 'uom_id': self.tablet.uom_id.id,
-                'location_id': supplier_loc.id,
-                'location_dest_id': self.stock_location.id,
+                'location_id': self.quarantine_loc.id,
+                'location_dest_id': self.warehouse.lot_stock_id.id,
+                'company_id': self.env.company.id,
             })],
         })
-        in_picking.action_confirm()
-        for move in in_picking.move_ids:
-            move.move_line_ids.unlink()
-            self.env['stock.move.line'].create({
-                'move_id': move.id,
-                'picking_id': in_picking.id,
-                'product_id': self.tablet.id,
-                'uom_id': self.tablet.uom_id.id,
-                'lot_id': self.released_lot.id,
-                'quantity': 10.0,
-                'picked': True,
-                'location_id': supplier_loc.id,
-                'location_dest_id': self.stock_location.id,
-            })
-            move.picked = True
-        in_picking._action_done()
+        blocker.action_confirm()
+        blocker.action_assign()
+        self.assertEqual(blocker.move_ids.quantity, 1.0)
 
-        vendor_return = in_picking.sudo()._create_return()
-        vendor_return.sudo().action_confirm()
-        for move in vendor_return.move_ids:
+        self.close_deviation(ret_picking.pharma_deviation_id, 'reject')
+        Quant = self.env['stock.quant']
+        disposal = self.warehouse._get_or_create_dispose_location()
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, self.quarantine_loc, lot_id=self.released_lot), 0.0)
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, disposal, lot_id=self.released_lot), 5.0)
+
+    def test_customer_return_of_recalled_batch_is_linked_to_recall(self):
+        """A customer return of a recalled batch is recovered on the recall and
+        shows under its Transfers / Stock Moves buttons."""
+        recall = self.env['pharma.recall'].create({
+            'cause': 'other', 'other_cause': 'Quality concern',
+            'reason': 'Return linked to recall',
+            'recall_class': 'class_2',
+            'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
+        })
+        delivery = self.create_outgoing_delivery(self.tablet, self.released_lot, qty=10.0)
+        recall.write({'state': 'initiated', 'customer_ids': [(0, 0, {
+            'partner_id': delivery.partner_id.id,
+            'lot_id': self.released_lot.id,
+            'delivered_qty': 10.0,
+        })]})
+        self.released_lot.lot_status = 'recalled'
+        ret_picking = delivery.sudo()._create_return()
+        ret_picking.sudo().action_confirm()
+        for move in ret_picking.move_ids:
             move.move_line_ids.sudo().unlink()
             self.env['stock.move.line'].sudo().create({
-                'move_id': move.id,
-                'picking_id': vendor_return.id,
-                'product_id': self.tablet.id,
-                'uom_id': self.tablet.uom_id.id,
-                'lot_id': self.released_lot.id,
-                'quantity': 5.0,
-                'picked': True,
+                'move_id': move.id, 'picking_id': ret_picking.id,
+                'product_id': self.tablet.id, 'uom_id': self.tablet.uom_id.id,
+                'lot_id': self.released_lot.id, 'quantity': 4.0, 'picked': True,
                 'location_id': move.location_id.id,
                 'location_dest_id': move.location_dest_id.id,
+                'company_id': ret_picking.company_id.id,
             })
             move.picked = True
+        ret_picking.sudo()._action_done()
 
-        res = vendor_return.button_validate()
-        self.assertNotIsInstance(res, dict)
-        self.assertEqual(vendor_return.state, 'done')
-        self.assertFalse(vendor_return.pharma_deviation_id)
-
+        self.assertEqual(recall.customer_ids.returned_qty, 4.0)
+        self.assertEqual(recall.return_picking_ids, ret_picking)
+        # The recall decides this stock: no sales return deviation, no restock.
+        self.assertTrue(ret_picking.pharma_recall_return)
+        ret_picking._create_return_deviation()
+        self.assertFalse(ret_picking.pharma_deviation_id)
+        with self.assertRaisesRegex(UserError, 'belongs to a recall'):
+            ret_picking.with_user(self.qa_user).action_pharma_qa_restock()
+        self.assertEqual(recall.recovery_picking_count, 1)
+        self.assertEqual(recall.stock_move_count, len(ret_picking.move_ids))
+        lines = self.env['stock.move.line'].search(recall.action_view_stock_moves()['domain'])
+        self.assertEqual(lines, ret_picking.move_line_ids)

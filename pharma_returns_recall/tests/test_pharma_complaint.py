@@ -27,7 +27,7 @@ from .common import PharmaReturnsRecallCommon
 
 @tagged('post_install', '-at_install')
 class TestPharmaComplaint(PharmaReturnsRecallCommon):
-    """Tests for pharma.complaint workflow, deadlines, and ADR alerts."""
+    """Tests for pharma.complaint workflow, deadlines, ADR alerts, and alias."""
 
     def test_response_deadline_computation(self):
         """Response deadline is computed from received_date and classification."""
@@ -57,28 +57,27 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
         ])
         self.assertTrue(activities)
 
-    def test_investigate_and_raise_deviation(self):
-        """Reviewing complaint and raising deviation links a complaint deviation."""
+    def test_investigate_complaint(self):
+        """Reviewing complaint transitions it to in_review."""
         complaint = self.env['pharma.complaint'].create({
             'partner_id': self.customer.id,
             'product_id': self.tablet.id,
             'description': 'Broken tablets in bottle',
+            'cause': 'other',
+            'customer_cause': 'Handled at the customer site.',
             'classification': 'major',
         })
         complaint.action_investigate()
         self.assertEqual(complaint.state, 'in_review')
-        complaint.action_raise_deviation()
-        self.assertTrue(complaint.deviation_id)
-        self.assertEqual(complaint.deviation_id.stage, 'customer_complaint')
-        with self.assertRaises(UserError):
-            complaint.action_raise_deviation()
 
     def test_complaint_closure_gate(self):
-        """Closure requires reply text and either closed deviation or justification."""
+        """Closure requires reply text and closure justification."""
         complaint = self.env['pharma.complaint'].create({
             'partner_id': self.customer.id,
             'product_id': self.tablet.id,
             'description': 'Packaging scuff',
+            'cause': 'other',
+            'customer_cause': 'Handled at the customer site.',
             'classification': 'minor',
         })
         complaint.action_investigate()
@@ -96,6 +95,7 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
             "Customer reply email body must be recorded in chatter.",
         )
 
+
     def test_picking_onchange_populates_customer_and_filters_items(self):
         """Selecting a delivery order auto-selects customer and filters product/lots."""
         delivery = self.create_outgoing_delivery(self.tablet, self.released_lot, qty=25.0)
@@ -108,6 +108,33 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
         self.assertEqual(complaint.product_id, self.tablet)
         self.assertEqual(complaint.lot_id, self.released_lot)
         self.assertEqual(complaint.allowed_product_ids._origin, self.tablet)
+
+    def test_fully_returned_delivery_excluded_from_complaint_domain(self):
+        """Outgoing deliveries that are 100% returned are excluded from complaint picking_id."""
+        delivery = self.create_outgoing_delivery(self.tablet, self.released_lot, qty=10.0)
+        domain = [('picking_type_id.code', '=', 'outgoing'), ('state', '=', 'done'),
+                  ('pharma_fully_returned', '=', False)]
+        self.assertFalse(delivery.pharma_fully_returned)
+        self.assertIn(delivery, self.env['stock.picking'].search(domain))
+
+        ret = delivery.sudo()._create_return()
+        ret.sudo().action_confirm()
+        for move in ret.move_ids:
+            move.move_line_ids.sudo().unlink()
+            self.env['stock.move.line'].sudo().create({
+                'move_id': move.id, 'picking_id': ret.id,
+                'product_id': self.tablet.id, 'uom_id': self.tablet.uom_id.id,
+                'lot_id': self.released_lot.id, 'quantity': 10.0, 'picked': True,
+                'location_id': move.location_id.id,
+                'location_dest_id': move.location_dest_id.id,
+                'company_id': ret.company_id.id,
+            })
+            move.picked = True
+        ret.sudo()._action_done()
+
+        delivery.invalidate_recordset(['pharma_fully_returned'])
+        self.assertTrue(delivery.pharma_fully_returned)
+        self.assertNotIn(delivery, self.env['stock.picking'].search(domain))
         self.assertEqual(complaint.allowed_lot_ids._origin, self.released_lot)
 
     def test_complaint_validations(self):
@@ -134,55 +161,4 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
                 'lot_id': self.near_expiry_lot.id,
                 'description': 'Wrong lot for delivery test',
             })
-
-    def test_complaint_deviation_release_moves_to_storage_class_location(self):
-        """Closing a customer_complaint deviation as Release moves held stock to storage class."""
-        ambient_cat = self.env['stock.storage.category'].create({'name': 'Ambient Complaint Test'})
-        ambient_loc = self.env['stock.location'].create({
-            'name': 'Ambient',
-            'usage': 'internal',
-            'location_id': self.stock_location.id,
-            'storage_category_id': ambient_cat.id,
-            'company_id': self.env.company.id,
-        })
-        hold_loc = self.env['stock.location'].create({
-            'name': 'Complaint Hold',
-            'usage': 'internal',
-            'company_id': self.env.company.id,
-        })
-        self.tablet.storage_category_id = ambient_cat.id
-        self.env['stock.quant']._update_available_quantity(
-            self.tablet, hold_loc, 8.0, lot_id=self.released_lot
-        )
-        self.released_lot.sudo().write({'lot_status': 'on_hold'})
-
-        complaint = self.env['pharma.complaint'].create({
-            'partner_id': self.customer.id,
-            'product_id': self.tablet.id,
-            'lot_id': self.released_lot.id,
-            'classification': 'major',
-            'description': 'Complaint release storage test',
-        })
-        complaint.action_investigate()
-        complaint.action_raise_deviation()
-        deviation = complaint.deviation_id
-        deviation.with_user(self.qa_user).action_investigate()
-        for capa in deviation.capa_ids:
-            capa.with_user(self.qa_user).write({'status': 'closed'})
-        deviation.with_user(self.qa_user).write({'disposition': 'release'})
-        deviation.with_user(self.qa_user).action_close()
-
-        self.assertEqual(self.released_lot.lot_status, 'released')
-        self.assertEqual(
-            self.env['stock.quant']._get_available_quantity(
-                self.tablet, hold_loc, lot_id=self.released_lot
-            ),
-            0.0,
-        )
-        self.assertEqual(
-            self.env['stock.quant']._get_available_quantity(
-                self.tablet, ambient_loc, lot_id=self.released_lot
-            ),
-            8.0,
-        )
 

@@ -104,6 +104,36 @@ class PharmaReturnsRecallCommon(PharmaTraceabilityCommon):
                 'location_dest_id': self.customer_location.id,
             })
             move.picked = True
-        picking.button_validate()
+        # Customer deliveries are validated by their shipment's Dispatch
+        # (pharma_dispatch); these fixtures stand in for a dispatched one.
+        picking.with_context(pharma_shipment_validation=True).button_validate()
         return picking
 
+
+    def recover(self, recall, recovered=None):
+        """Initiated recall: notify and acknowledge every customer, start the
+        recovery and enter ``recovered`` ({customer line: qty}, or one qty
+        for every line) when given."""
+        qa = recall.with_user(self.qa_user)
+        if qa._pharma_unnotified_customers():
+            qa.action_send_notifications()
+        recall.customer_ids.filtered(
+            lambda c: c.acknowledgement_status == 'pending').action_mark_acknowledged()
+        qa.action_start_recovery()
+        if recovered is not None:
+            recall.recover_stock = True
+            if not isinstance(recovered, dict):
+                recovered = {line: recovered for line in recall.customer_ids}
+            for line, qty in recovered.items():
+                line.recovered_qty = qty
+            recall.customer_ids.filtered('unaccounted_qty').unaccounted_explanation = \
+                'Not returned by the customer.'
+        return recall
+
+    def close_deviation(self, deviation, disposition):
+        """Investigate, close CAPAs, and close a deviation with the given disposition."""
+        deviation.with_user(self.qa_user).action_investigate()
+        for capa in deviation.capa_ids:
+            capa.with_user(self.qa_user).write({'status': 'closed'})
+        deviation.with_user(self.qa_user).write({'disposition': disposition})
+        deviation.with_user(self.qa_user).action_close()

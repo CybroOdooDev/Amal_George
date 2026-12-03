@@ -33,40 +33,50 @@ class StockLot(models.Model):
         help='True if this lot has been delivered to a customer.',
     )
 
+    @api.model
+    def _get_sold_lot_ids(self, lot_ids=None):
+        """Return IDs of lots with net delivered quantity (deliveries minus returns) > 0."""
+        MoveLine = self.env['stock.move.line']
+        lot_filter = ('lot_id', 'in', lot_ids) if lot_ids is not None else ('lot_id', '!=', False)
+        base = [lot_filter, ('state', '=', 'done')]
+        delivered = MoveLine._read_group(
+            domain=base + [
+                ('location_dest_id.usage', '=', 'customer'),
+                ('location_id.usage', '!=', 'customer'),
+            ],
+            groupby=['lot_id'],
+            aggregates=['quantity:sum'],
+        )
+        returned = MoveLine._read_group(
+            domain=base + [
+                ('location_id.usage', '=', 'customer'),
+                ('location_dest_id.usage', '!=', 'customer'),
+            ],
+            groupby=['lot_id'],
+            aggregates=['quantity:sum'],
+        )
+        ret_by_lot = {lot.id: qty for lot, qty in returned if lot}
+        return [
+            lot.id for lot, qty in delivered
+            if lot and (qty - ret_by_lot.get(lot.id, 0.0)) > 0.0
+        ]
+
     @api.depends()
     def _compute_is_sold(self):
-        """Determine whether each lot has at least one done customer delivery."""
+        """Determine whether each lot has a positive net delivered quantity."""
         if not self.ids:
             for rec in self:
                 rec.is_sold = False
             return
-        grouped = self.env['stock.move.line']._read_group(
-            domain=[
-                ('lot_id', 'in', self.ids),
-                ('state', '=', 'done'),
-                ('location_dest_id.usage', '=', 'customer'),
-                ('location_id.usage', '!=', 'customer'),
-            ],
-            groupby=['lot_id'],
-        )
-        sold_lot_ids = {lot.id for [lot] in grouped if lot}
+        sold_lot_ids = set(self._get_sold_lot_ids(self.ids))
         for rec in self:
             rec.is_sold = rec.id in sold_lot_ids
 
     def _search_is_sold(self, operator, value):
-        """Search lots by whether they have any done customer delivery move line."""
+        """Search lots by whether they have a positive net delivered quantity."""
         if operator not in ('=', '!='):
             raise NotImplementedError(self.env._("Unsupported operator for is_sold search."))
-        grouped = self.env['stock.move.line']._read_group(
-            domain=[
-                ('lot_id', '!=', False),
-                ('state', '=', 'done'),
-                ('location_dest_id.usage', '=', 'customer'),
-                ('location_id.usage', '!=', 'customer'),
-            ],
-            groupby=['lot_id'],
-        )
-        sold_lot_ids = [lot.id for [lot] in grouped if lot]
+        sold_lot_ids = self._get_sold_lot_ids()
         want_sold = (operator == '=' and bool(value)) or (operator == '!=' and not bool(value))
         return [('id', 'in' if want_sold else 'not in', sold_lot_ids)]
 

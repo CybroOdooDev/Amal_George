@@ -33,6 +33,8 @@ class TestPharmaAuditTrail(PharmaReturnsRecallCommon):
             'partner_id': self.customer.id,
             'product_id': self.tablet.id,
             'description': 'Audit trail verification',
+            'cause': 'other',
+            'customer_cause': 'Handled at the customer site.',
             'classification': 'minor',
         })
         complaint.action_investigate()

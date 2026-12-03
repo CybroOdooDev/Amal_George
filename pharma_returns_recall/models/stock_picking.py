@@ -19,18 +19,42 @@
 #    If not, see <http://www.gnu.org/licenses/>.
 #
 #############################################################################
+from datetime import date
 from odoo import api, fields, models
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.fields import Command
+from .complaint_stock import (
+    company_warehouse, picking_type, recalled_lots, release_location_for_product, transfer_lot,
+)
 
 
 class StockPicking(models.Model):
     """Extends stock.picking with native return QA controls."""
     _inherit = 'stock.picking'
 
+    pharma_in_recall = fields.Boolean(
+        string='Under Recall',
+        compute='_compute_pharma_in_recall',
+        search='_search_pharma_in_recall',
+        help='Every batch delivered on this transfer was recalled and sent to disposal.',
+    )
+    pharma_fully_returned = fields.Boolean(
+        string='Fully Returned',
+        compute='_compute_pharma_fully_returned',
+        search='_search_pharma_fully_returned',
+        help='True when all delivered quantities on this outgoing transfer have been returned.',
+    )
+    pharma_recall_return = fields.Boolean(
+        string='Recall Return',
+        compute='_compute_pharma_recall_return',
+        help='Return of a recalled batch recorded on a recall: the recall decides '
+             'this stock (no QA Restock, no sales return deviation).',
+    )
     pharma_qa_decision = fields.Selection(
         selection=[
             ('pending', 'Pending QA'),
             ('restock', 'Restocked (Saleable)'),
-            ('dispose', 'Disposed'),
+            ('dispose', 'Moved to Disposal'),
         ],
         string='Pharma QA Disposition',
         default='pending',
@@ -47,7 +71,7 @@ class StockPicking(models.Model):
         tracking=True,
         copy=False,
         ondelete='set null',
-        help='QA officer who approved restocking or disposal of this return.',
+        help='QA officer who approved restocking or destruction of this return.',
     )
     pharma_qa_decision_date = fields.Datetime(
         string='QA Decision Date',
@@ -66,6 +90,14 @@ class StockPicking(models.Model):
         string='Logger Filename',
         copy=False,
         help='Filename of the uploaded cold-chain logger data.',
+    )
+    pharma_credit_note_id = fields.Many2one(
+        comodel_name='account.move',
+        string='Credit Note',
+        readonly=True,
+        copy=False,
+        ondelete='set null',
+        help='Credit note issued to the customer for the returned quantities.',
     )
     pharma_return_type = fields.Selection(
         selection=[
@@ -119,17 +151,30 @@ class StockPicking(models.Model):
             self.company_id.sudo().pharma_returns_quarantine_location_id = loc
         return loc
 
-    def _is_pharma_sales_return(self):
-        """Return True if this picking is a customer (sales) return."""
+    def _get_saleable_stock_location(self):
+        """Return the standard saleable warehouse stock location."""
         self.ensure_one()
-        return bool(
-            self.return_id
-            and self.picking_type_id.code == 'incoming'
-            and (
-                self.return_id.picking_type_id.code == 'outgoing'
-                or self.location_id.usage == 'customer'
-            )
+        warehouse = self.picking_type_id.warehouse_id or self.env['stock.warehouse'].search(
+            [('company_id', '=', self.company_id.id)], limit=1
         )
+        if warehouse and warehouse.lot_stock_id:
+            return warehouse.lot_stock_id
+        return self.env['stock.location'].search([
+            ('company_id', '=', self.company_id.id),
+            ('usage', '=', 'internal'),
+            ('name', 'ilike', 'Stock'),
+        ], limit=1)
+
+    def _get_release_destination_location(self, product):
+        """Return the release destination for ``product`` (matching its Storage Class,
+        or falling back to the standard saleable warehouse stock location)."""
+        self.ensure_one()
+        warehouse = self.picking_type_id.warehouse_id or self.env['stock.warehouse'].search(
+            [('company_id', '=', self.company_id.id)], limit=1
+        )
+        if warehouse:
+            return release_location_for_product(self.env, product, warehouse)
+        return self._get_saleable_stock_location()
 
     def _prepare_return_picking_default_values(self):
         """Route native outgoing returns to the Returns Quarantine location when configured."""
@@ -139,6 +184,333 @@ class StockPicking(models.Model):
             if quarantine_loc:
                 vals['location_dest_id'] = quarantine_loc.id
         return vals
+
+    def _pharma_return_to_quarantine(self):
+        quarantine = self.company_id.pharma_returns_quarantine_location_id
+        return bool(self.return_id and quarantine
+                    and self.location_dest_id._child_of(quarantine))
+
+    def _check_pharma_qa_role(self, error_msg):
+        """Ensure the current user belongs to the QA role."""
+        if not (self.env.user.has_group('pharmaceutical_base.group_pharma_role_qa') or self.env.su):
+            raise AccessError(error_msg)
+
+    def _check_cold_chain_temperature_history(self):
+        """Verify temperature logger attachment for cold-chain returned products."""
+        self.ensure_one()
+        for move in self.move_ids:
+            is_cold = (
+                getattr(move.product_id, 'storage_category_id', False)
+                or 'cold' in (move.product_id.name or '').lower()
+            )
+            if is_cold and not self.pharma_temperature_history_attachment:
+                raise ValidationError(self.env._(
+                    "Cold-Chain Compliance: Product '%s' requires temperature logger "
+                    "history to be attached before QA decision.",
+                    move.product_id.display_name,
+                ))
+
+    def action_pharma_qa_restock(self):
+        """QA Decision: Restock returned goods from Quarantine to Saleable Stock."""
+        self.ensure_one()
+        self._check_pharma_qa_role(
+            self.env._("Only QA can authorize restocking of returned pharmaceutical goods.")
+        )
+        if not self.return_id or self.state != 'done':
+            raise UserError(self.env._("QA restock applies only to completed return transfers."))
+        if self.pharma_recall_return:
+            raise UserError(self.env._(
+                "Return %s belongs to a recall: the recall's QA decision handles this stock.",
+                self.name))
+        if self.pharma_qa_decision and self.pharma_qa_decision != 'pending':
+            raise UserError(self.env._(
+                "A QA disposition decision has already been recorded for this return."
+            ))
+        self._check_cold_chain_temperature_history()
+
+        threshold_days = self.company_id.pharma_near_expiry_return_days or 90
+        today = date.today()
+        for sml in self.move_line_ids:
+            lot = sml.lot_id.sudo() if sml.lot_id else False
+            if lot and lot.lot_status in ('recalled', 'rejected'):
+                raise ValidationError(self.env._(
+                    "QA Quality Gate: Batch %s has status '%s' and cannot be restocked.",
+                    lot.name, lot.lot_status,
+                ))
+            if lot and lot.expiry_date:
+                remaining_days = (lot.expiry_date - today).days
+                if remaining_days < threshold_days:
+                    raise ValidationError(self.env._(
+                        "QA Quality Gate: Batch %s has only %d days remaining before expiry "
+                        "(below threshold of %d days). Restocking rejected — product must "
+                        "be destroyed.",
+                        lot.name, remaining_days, threshold_days,
+                    ))
+
+        quarantine_loc = self.location_dest_id
+        moves_by_dest = {}
+        for move in self.move_ids.filtered(lambda m: m.quantity > 0):
+            dest_loc = self._get_release_destination_location(move.product_id)
+            if quarantine_loc and dest_loc and quarantine_loc != dest_loc:
+                moves_by_dest.setdefault(dest_loc, self.env['stock.move'])
+                moves_by_dest[dest_loc] |= move
+
+        if moves_by_dest:
+            # A one-step warehouse keeps its internal type archived.
+            PickingType = self.env['stock.picking.type'].sudo().with_context(active_test=False)
+            int_picking_type = PickingType.search([
+                ('code', '=', 'internal'), ('company_id', '=', self.company_id.id),
+            ], order='active desc, sequence, id', limit=1)
+            if not int_picking_type:
+                raise UserError(self.env._(
+                    "No internal transfer type exists for %s.", self.company_id.name))
+            for dest_loc, moves in moves_by_dest.items():
+                move_vals = [(0, 0, {
+                    'product_id': move.product_id.id,
+                    'product_uom_qty': move.quantity,
+                    'uom_id': move.product_id.uom_id.id,
+                    'location_id': quarantine_loc.id,
+                    'location_dest_id': dest_loc.id,
+                    'company_id': self.company_id.id,
+                }) for move in moves]
+                transfer = self.env['stock.picking'].sudo().create({
+                    'picking_type_id': int_picking_type.id,
+                    'location_id': quarantine_loc.id,
+                    'location_dest_id': dest_loc.id,
+                    'company_id': self.company_id.id,
+                    'origin': self.env._("QA Restock: %s", self.name),
+                    'move_ids': move_vals,
+                })
+                transfer.sudo().action_confirm()
+                for m in transfer.move_ids:
+                    src_sml = self.move_line_ids.filtered(
+                        lambda l: l.product_id == m.product_id
+                    )[:1]
+                    m.move_line_ids.unlink()
+                    self.env['stock.move.line'].sudo().create({
+                        'move_id': m.id,
+                        'picking_id': transfer.id,
+                        'product_id': m.product_id.id,
+                        'uom_id': m.product_id.uom_id.id,
+                        'lot_id': src_sml.lot_id.id if src_sml and src_sml.lot_id else False,
+                        'quantity': m.product_uom_qty,
+                        'picked': True,
+                        'location_id': quarantine_loc.id,
+                        'location_dest_id': dest_loc.id,
+                        'company_id': self.company_id.id,
+                    })
+                    m.picked = True
+                transfer.sudo().with_context(pharma_qa_disposition=True)._action_done()
+
+        self.write({
+            'pharma_qa_decision': 'restock',
+            'pharma_qa_user_id': self.env.user.id,
+            'pharma_qa_decision_date': fields.Datetime.now(),
+        })
+        dest_names = ', '.join(loc.display_name for loc in moves_by_dest) if moves_by_dest else ''
+        self.message_post(body=self.env._(
+            "QA Decision: Returned stock restocked to saleable inventory%(dest)s by %(user)s.",
+            dest=f" ({dest_names})" if dest_names else '',
+            user=self.env.user.name,
+        ))
+
+    def _pharma_dispose_returned_stock(self):
+        """QA Reject (sales return deviation): what the return still holds in
+        quarantine goes to the warehouse Disposal location."""
+        for picking in self:
+            if not picking.return_id or picking.state != 'done':
+                raise UserError(self.env._("Disposal applies only to completed return transfers."))
+            if picking.pharma_qa_decision != 'pending':
+                raise UserError(self.env._("QA has already decided on return %s.", picking.name))
+            warehouse = company_warehouse(self.env, picking.company_id, picking)
+            disposal = warehouse.sudo()._get_or_create_dispose_location()
+            int_type = picking_type(self.env, warehouse, 'internal')
+            Quant = self.env['stock.quant'].sudo()
+            for line in picking.move_line_ids.filtered(lambda l: l.quantity and l.lot_id):
+                # Unreserve any open moves holding this lot in quarantine so
+                # reserved stock is not left behind when disposing the return.
+                reserving = self.env['stock.move.line'].sudo().search([
+                    ('lot_id', '=', line.lot_id.id),
+                    ('location_id', '=', line.location_dest_id.id),
+                    ('state', 'not in', ('done', 'cancel')),
+                    ('move_id', '!=', False),
+                ]).move_id
+                if reserving:
+                    reserving._do_unreserve()
+                # Only what is still in quarantine (part may have left already).
+                on_hand = Quant._get_available_quantity(
+       Okay             line.product_id, line.location_dest_id, lot_id=line.lot_id, strict=True)
+                quantity = min(line.uom_id._compute_quantity(line.quantity, line.product_id.uom_id),
+                               max(0.0, on_hand))
+                if quantity > 0:
+                    transfer_lot(self.env, line.lot_id, quantity, line.location_dest_id,
+                                 disposal, int_type, self.env._("QA Reject: %s", picking.name))
+                if reserving:
+                    reserving.filtered(
+                        lambda m: m.state in ('confirmed', 'partially_available')
+                    )._action_assign()
+            picking.write({
+                'pharma_qa_decision': 'dispose',
+                'pharma_qa_decision': 'dispose',
+                'pharma_qa_user_id': self.env.user.id,
+                'pharma_qa_decision_date': fields.Datetime.now(),
+            })
+            picking.message_post(body=self.env._(
+                "QA Decision: returned stock moved to %(location)s by %(user)s.",
+                location=disposal.display_name, user=self.env.user.name))
+
+    def _pharma_create_credit_note(self):
+        """A customer return of invoiced goods is credited: one credit note
+        per return, for the returned quantities at the order price."""
+        AccountMove = self.env['account.move'].sudo()
+        for picking in self:
+            if picking.pharma_credit_note_id or picking.state != 'done' \
+                    or picking.return_id.picking_type_code != 'outgoing':
+                continue
+            lines = []
+            for move in picking.move_ids.filtered(lambda m: m.sale_line_id and m.quantity):
+                sale_line = move.sale_line_id
+                quantity = min(
+                    move.uom_id._compute_quantity(move.quantity, sale_line.product_uom_id),
+                    sale_line.qty_invoiced)
+                if quantity > 0:
+                    lines.append(Command.create(sale_line._prepare_invoice_line(quantity=quantity)))
+            if not lines:
+                continue
+            order = picking.move_ids.sale_line_id.order_id[:1]
+            vals = order.with_company(order.company_id)._prepare_invoice()
+            vals.update({
+                'move_type': 'out_refund',
+                'invoice_origin': '%s, %s' % (order.name, picking.name),
+                'ref': self.env._('Return %s', picking.name),
+                'invoice_line_ids': lines,
+            })
+            refund = AccountMove.with_company(order.company_id).create(vals)
+            picking.pharma_credit_note_id = refund
+            picking.message_post(body=self.env._(
+                "Credit note %s created for the returned goods.", refund.display_name))
+
+    def _compute_pharma_recall_return(self):
+        linked = self.env['pharma.recall'].sudo().search(
+            [('return_picking_ids', 'in', self.ids)]).return_picking_ids if self.ids else self.browse()
+        for picking in self:
+            picking.pharma_recall_return = picking in linked
+
+    @api.model
+    def _get_fully_returned_picking_ids(self, picking_ids=None):
+        """Return IDs of done outgoing pickings whose done returns cover all delivered qty."""
+        Picking = self.env['stock.picking'].sudo()
+        domain = [('picking_type_id.code', '=', 'outgoing'), ('state', '=', 'done')]
+        if picking_ids is not None:
+            domain.append(('id', 'in', picking_ids))
+        outgoing = Picking.search(domain)
+        if not outgoing:
+            return []
+        done_returns = Picking.search([
+            ('return_id', 'in', outgoing.ids),
+            ('state', '=', 'done'),
+        ])
+        if not done_returns:
+            return []
+        ret_by_origin = {}
+        for ret in done_returns:
+            qty = sum(ret.move_ids.filtered(lambda m: m.state == 'done').mapped('quantity'))
+            ret_by_origin[ret.return_id.id] = ret_by_origin.get(ret.return_id.id, 0.0) + qty
+        fully_returned = []
+        for pick in outgoing.filtered(lambda p: p.id in ret_by_origin):
+            delivered = sum(pick.move_ids.filtered(lambda m: m.state == 'done').mapped('quantity'))
+            if delivered > 0.0 and ret_by_origin[pick.id] >= delivered:
+                fully_returned.append(pick.id)
+        return fully_returned
+
+    @api.depends('state', 'move_ids.quantity', 'move_ids.state')
+    def _compute_pharma_fully_returned(self):
+        """Determine whether all delivered quantities have been returned."""
+        fully_ids = set(self._get_fully_returned_picking_ids(self.ids)) if self.ids else set()
+        for rec in self:
+            rec.pharma_fully_returned = rec.id in fully_ids
+
+    def _search_pharma_fully_returned(self, operator, value):
+        """Search pickings by whether they have been completely returned."""
+        if operator not in ('=', '!='):
+            raise NotImplementedError(self.env._("Unsupported operator for pharma_fully_returned search."))
+        fully_ids = self._get_fully_returned_picking_ids()
+        want_returned = (operator == '=' and bool(value)) or (operator == '!=' and not bool(value))
+        return [('id', 'in' if want_returned else 'not in', fully_ids)]
+
+    def _pharma_recalled_pickings(self):
+        """Done deliveries whose every batch was recalled and sent to disposal."""
+        lots = recalled_lots(self.env)
+        if not lots:
+            return self.browse()
+        candidates = self.env['stock.move.line'].sudo().search([
+            ('lot_id', 'in', lots.ids), ('state', '=', 'done'),
+            ('location_dest_id.usage', '=', 'customer')]).picking_id
+        return candidates.filtered(
+            lambda p: p.move_line_ids.lot_id and not (p.move_line_ids.lot_id - lots))
+
+    def _compute_pharma_in_recall(self):
+        recalled = self._pharma_recalled_pickings()
+        for picking in self:
+            picking.pharma_in_recall = picking in recalled
+
+    def _search_pharma_in_recall(self, operator, value):
+        if operator not in ('=', '!=') or not isinstance(value, bool):
+            return NotImplemented
+        ids = self._pharma_recalled_pickings().ids
+        positive = (operator == '=') == value
+        return [('id', 'in' if positive else 'not in', ids)]
+
+    def _action_done(self):
+        result = super()._action_done()
+        self.filtered(lambda p: p.state == 'done')._pharma_record_recall_recovery()
+        return result
+
+    def _pharma_record_recall_recovery(self):
+        """Recalled batches coming back from a customer are recovered on
+        the customer's line of every recall still in progress (not the
+        recall's own transfer of the quantity already recovered)."""
+        if self.env.context.get('pharma_recall_recovery_move'):
+            return
+        lines = self.move_line_ids.filtered(
+            lambda l: l.quantity and l.lot_id.lot_status == 'recalled'
+            and l.location_id.usage == 'customer' and l.location_dest_id.usage == 'internal')
+        if not lines:
+            return
+        recall_lines = self.env['pharma.recall.customer'].sudo().search([
+            ('lot_id', 'in', lines.lot_id.ids),
+            ('recall_id.state', 'in', ('initiated', 'recovery')),
+        ])
+        for line in lines:
+            partner = line.picking_id.partner_id.commercial_partner_id
+            targets = recall_lines.filtered(
+                lambda r: r.lot_id == line.lot_id
+                and r.partner_id.commercial_partner_id == partner)
+            quantity = line.uom_id._compute_quantity(line.quantity, line.product_id.uom_id)
+            for target in targets:
+                # A quantity already entered as recovered is not counted twice.
+                returned = target.returned_qty + quantity
+                target.write({
+                    'returned_qty': returned,
+                    'recovered_qty': max(target.recovered_qty, returned),
+                })
+                if not target.recall_id.recover_stock:
+                    target.recall_id.recover_stock = True
+                target.recall_id.return_picking_ids = [(4, line.picking_id.id)]
+                target.recall_id.message_post(body=self.env._(
+                    "%(qty)s of batch %(lot)s recovered from %(partner)s (%(picking)s).",
+                    qty=quantity, lot=line.lot_id.name,
+                    partner=target.partner_id.display_name, picking=line.picking_id.name))
+
+    def action_view_pharma_credit_note(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': self.env._('Credit Note'),
+            'res_model': 'account.move',
+            'res_id': self.pharma_credit_note_id.id,
+            'view_mode': 'form',
+        }
 
     def action_view_pharma_deviation(self):
         """Open the quality deviation linked to this return picking."""
@@ -163,7 +535,8 @@ class StockPicking(models.Model):
         }
         type_labels = dict(self._fields['pharma_return_type'].selection)
         for picking in self:
-            if not picking._is_pharma_sales_return() or picking.state != 'done' or picking.pharma_deviation_id:
+            if not picking.return_id or picking.state != 'done' or picking.pharma_deviation_id \
+                    or picking.pharma_recall_return:
                 continue
             lot = picking.move_line_ids.mapped('lot_id')[:1]
             type_label = type_labels.get(picking.pharma_return_type, picking.pharma_return_type)
@@ -187,7 +560,7 @@ class StockPicking(models.Model):
     def button_validate(self):
         """Require return type/reason via wizard and log a deviation upon validation."""
         missing_reason_pickings = self.filtered(
-            lambda p: p._is_pharma_sales_return()
+            lambda p: p.return_id
             and (
                 not p.pharma_return_type
                 or not (p.pharma_return_reason and p.pharma_return_reason.strip())
@@ -208,8 +581,8 @@ class StockPicking(models.Model):
                 },
             }
         res = super().button_validate()
-        self.filtered(
-            lambda p: p._is_pharma_sales_return() and p.state == 'done' and not p.pharma_deviation_id
-        )._create_return_deviation()
+        returns = self.filtered(lambda p: p.return_id and p.state == 'done')
+        returns.filtered(lambda p: not p.pharma_deviation_id)._create_return_deviation()
+        returns._pharma_create_credit_note()
         return res
 

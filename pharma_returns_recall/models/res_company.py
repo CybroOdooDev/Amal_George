@@ -79,25 +79,12 @@ class ResCompany(models.Model):
             'segregated upon moving to Recalled Stock.'
         ),
     )
-    pharma_complaint_recall_threshold = fields.Integer(
-        string='Complaints Raising a Recall',
-        default=3,
-        help='Number of complaints on the same product (cause other than Other) '
-             'within the period below that raises a draft recall. 0 turns it off.',
-    )
-    pharma_complaint_recall_days = fields.Integer(
-        string='Complaint Recall Period (Days)',
-        default=30,
-        help='Period in which the complaints are counted.',
-    )
 
     @api.constrains(
         'pharma_complaint_critical_days',
         'pharma_complaint_major_days',
         'pharma_complaint_minor_days',
         'pharma_near_expiry_return_days',
-        'pharma_complaint_recall_threshold',
-        'pharma_complaint_recall_days',
     )
     def _check_pharma_day_thresholds(self):
         """Ensure complaint SLA days are positive and near-expiry threshold is non-negative."""
@@ -109,11 +96,6 @@ class ResCompany(models.Model):
             ):
                 raise ValidationError(self.env._(
                     "Complaint response SLA days must be at least 1 day."
-                ))
-            if rec.pharma_complaint_recall_threshold < 0 or rec.pharma_complaint_recall_days < 1:
-                raise ValidationError(self.env._(
-                    "The complaint recall threshold cannot be negative and its period "
-                    "must be at least 1 day."
                 ))
             if rec.pharma_near_expiry_return_days < 0:
                 raise ValidationError(self.env._(

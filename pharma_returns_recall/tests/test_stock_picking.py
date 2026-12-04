@@ -200,6 +200,46 @@ class TestStockPicking(PharmaReturnsRecallCommon):
         self.assertEqual(Quant._get_available_quantity(
             self.tablet, self.warehouse.lot_stock_id, lot_id=self.released_lot), 0.0)
 
+    def test_deviation_release_never_routes_to_recalled_location(self):
+        """Even when only a Recalled location has the product's Storage Class,
+        releasing a returned product falls back to warehouse stock, never Recalled."""
+        recalled_ambient = self.env.ref('pharma_returns_recall.stock_location_recalled_ambient')
+        ambient_cat = recalled_ambient.storage_category_id
+        # Clear storage_category_id on any saleable locations so only Recalled Ambient has it.
+        self.env['stock.location'].search([
+            ('storage_category_id', '=', ambient_cat.id),
+            ('id', '!=', recalled_ambient.id),
+        ]).write({'storage_category_id': False})
+        self.tablet.product_tmpl_id.storage_category_id = ambient_cat.id
+        ret_picking = self._validate_return_with_wizard(self.released_lot, qty=3.0)
+        ret_picking.write({
+            'pharma_temperature_history_attachment': b'temp-log-ok',
+            'pharma_temperature_history_filename': 'temp.csv',
+        })
+        self.close_deviation(ret_picking.pharma_deviation_id, 'release')
+        Quant = self.env['stock.quant']
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, recalled_ambient, lot_id=self.released_lot), 0.0)
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, self.warehouse.lot_stock_id, lot_id=self.released_lot), 3.0)
+
+    def test_logger_history_needed_for_cold_chain_class_only(self):
+        """Every product has a Storage Class: only a cold-chain class asks for
+        the temperature logger history before the QA decision."""
+        Category = self.env['stock.storage.category']
+        ambient = Category.create({'name': 'Test Ambient', 'pharma_temp_min': 15,
+                                   'pharma_temp_max': 25})
+        cold = Category.create({'name': 'Test Cold', 'pharma_temp_min': 2,
+                                'pharma_temp_max': 8})
+        self.tablet.storage_category_id = ambient
+        ret_picking = self._validate_return_with_wizard(self.released_lot, qty=5.0)
+        ret_picking._check_cold_chain_temperature_history()
+        self.tablet.storage_category_id = cold
+        with self.assertRaisesRegex(ValidationError, 'temperature logger'):
+            ret_picking._check_cold_chain_temperature_history()
+        ret_picking.pharma_temperature_history_attachment = 'bG9nZ2VyIGZpbGU='
+        ret_picking._check_cold_chain_temperature_history()
+
     def test_deviation_reject_moves_to_disposal_and_blocks_near_expiry_release(self):
         """Near-expiry return cannot close as Release; Reject moves the returned
         stock to the Disposal location (nothing scrapped, batch not rejected)."""
@@ -260,6 +300,37 @@ class TestStockPicking(PharmaReturnsRecallCommon):
             self.tablet, self.quarantine_loc, lot_id=self.released_lot), 0.0)
         self.assertEqual(Quant._get_available_quantity(
             self.tablet, disposal, lot_id=self.released_lot), 5.0)
+
+    def test_rejected_return_destruction_wizard_moves_to_inventory_loss(self):
+        """Rejected return opens Destruction wizard and moves stock to Inventory Loss."""
+        ret_picking = self._validate_return_with_wizard(self.released_lot, qty=5.0)
+        self.close_deviation(ret_picking.pharma_deviation_id, 'reject')
+        self.assertEqual(ret_picking.pharma_qa_decision, 'dispose')
+
+        action = ret_picking.with_user(self.qa_user).action_open_destruction_wizard()
+        wizard = self.env['pharma.destruction.wizard'].browse(action['res_id'])
+        self.assertEqual(len(wizard.line_ids), 1)
+        self.assertEqual(wizard.line_ids.lot_id, self.released_lot)
+        self.assertEqual(wizard.line_ids.quantity, 5.0)
+
+        wizard.with_user(self.qa_user).write({
+            'destruction_method': 'incineration',
+            'witness_id': self.qa_user.id,
+            'certificate': b'cert-pdf-data',
+            'certificate_filename': 'destruction_cert.pdf',
+        })
+        wizard.with_user(self.qa_user).action_confirm_destruction()
+
+        self.assertTrue(ret_picking.pharma_destroyed)
+        self.assertEqual(ret_picking.pharma_destruction_method, 'incineration')
+        Quant = self.env['stock.quant']
+        disposal = self.warehouse._get_or_create_dispose_location()
+        dest_loc = wizard._get_destruction_location(self.tablet)
+        self.assertEqual(dest_loc.usage, 'inventory')
+        self.assertEqual(Quant._get_available_quantity(
+            self.tablet, disposal, lot_id=self.released_lot), 0.0)
+        self.tablet.invalidate_recordset(['qty_available'])
+        self.assertEqual(self.tablet.qty_available, 0.0)
 
     def test_customer_return_of_recalled_batch_is_linked_to_recall(self):
         """A customer return of a recalled batch is recovered on the recall and

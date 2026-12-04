@@ -52,8 +52,6 @@ class TestComplaintCause(PharmaReturnsRecallCommon):
         })
         company.write({
             'pharma_recalled_location_id': cls.defect_location.id,
-            'pharma_complaint_recall_threshold': 3,
-            'pharma_complaint_recall_days': 30,
         })
         cls.disposal = cls.warehouse._get_or_create_dispose_location()
         cls.retention_location = cls.env['stock.location'].create({
@@ -63,7 +61,7 @@ class TestComplaintCause(PharmaReturnsRecallCommon):
             'pharma_is_retention_location': True,
         })
 
-    def _complaint(self, cause, qty=10.0, lot=None, **vals):
+    def _complaint(self, qty=10.0, lot=None, **vals):
         """A complaint in review on a delivery of ``qty`` of the batch."""
         lot = lot or self.released_lot
         picking = self.create_outgoing_delivery(self.tablet, lot, qty=qty)
@@ -73,9 +71,7 @@ class TestComplaintCause(PharmaReturnsRecallCommon):
             'product_id': self.tablet.id,
             'lot_id': lot.id,
             'description': 'Customer complaint',
-            'classification': 'major',
-            'cause': cause,
-            'quantity': qty,
+            'classification': 'minor',
         }, **vals))
         complaint.action_investigate()
         return complaint
@@ -117,123 +113,63 @@ class TestComplaintCause(PharmaReturnsRecallCommon):
         sample.action_confirm()
         return sample
 
-    def test_cause_required_to_review_and_other_needs_customer_cause(self):
-        complaint = self.env['pharma.complaint'].create({
-            'partner_id': self.customer.id,
-            'product_id': self.tablet.id,
-            'description': 'No cause yet',
-        })
-        with self.assertRaisesRegex(UserError, 'cause'):
-            complaint.action_investigate()
-        with self.assertRaisesRegex(ValidationError, 'customer-specific'):
-            complaint.cause = 'other'
-        complaint.write({'cause': 'other',
-                         'customer_cause': 'Stored next to a radiator at the pharmacy.'})
-        complaint.action_investigate()
-        self.assertEqual(complaint.state, 'in_review')
-
-    def test_other_cause_moves_no_stock(self):
-        complaint = self._complaint('other', customer_cause='Dropped by the pharmacist.')
-        with self.assertRaisesRegex(UserError, 'customer-specific'):
-            complaint.with_user(self.qa_user).action_process_stock()
-        complaint.reply_text = 'Handled with the customer.'
-        complaint.closure_justification = 'Customer-specific, no batch impact.'
-        complaint.action_close()
-        self.assertEqual(complaint.state, 'closed')
-
-    def test_causes(self):
-        """A complaint is a Transportation Issue or Other; a recall also has
-        Manufacturing Defect; Expired is gone; the recall cause is required."""
-        def causes(model):
-            return [key for key, _label in self.env[model]._fields['cause'].selection]
-        self.assertEqual(causes('pharma.complaint'), ['transport', 'other'])
-        self.assertEqual(causes('pharma.recall'), ['manufacturing_defect', 'transport', 'other'])
-        self.assertTrue(self.env['pharma.recall']._fields['cause'].required)
+    def test_recall_causes(self):
+        """A recall has Manufacturing Defect or Other."""
+        causes = [key for key, _label in self.env['pharma.recall']._fields['cause'].selection]
+        self.assertEqual(causes, ['manufacturing_defect', 'other'])
+        self.assertFalse(self.env['pharma.recall']._fields['cause'].required)
         self.assertNotIn('recall_level', self.env['pharma.recall']._fields)
-        for cause in ('expired', 'manufacturing_defect'):
-            with self.assertRaises(ValueError):
-                self._complaint(cause)
         with self.assertRaisesRegex(ValidationError, 'specific cause'):
             self.env['pharma.recall'].create({'reason': 'Unclear', 'cause': 'other'})
 
-    def test_transport_goes_to_disposal(self):
-        complaint = self._complaint('transport', qty=8.0)
-        complaint.transport_proof = _photo()
-        complaint.reply_text = 'Replacement sent.'
-        complaint.closure_justification = 'Broken in transit.'
-        with self.assertRaisesRegex(ValidationError, 'Process Stock'):
-            complaint.action_close()
-        complaint.with_user(self.qa_user).action_process_stock()
-        self.assertTrue(complaint.stock_processed)
-        self.assertEqual(self._on_hand(self.disposal), 8.0)
-        self.assertEqual(complaint.stock_picking_ids.location_dest_id, self.disposal)
-        self.assertEqual(self.released_lot.lot_status, 'released',
-                         'the batch itself stays released')
-        with self.assertRaisesRegex(UserError, 'already processed'):
-            complaint.with_user(self.qa_user).action_process_stock()
-        complaint.action_close()
-        self.assertEqual(complaint.state, 'closed')
-
-    def test_transport_needs_photo_and_leaves_our_stock(self):
-        self.env['stock.quant']._update_available_quantity(
-            self.tablet, self.stock_location, 50.0, lot_id=self.released_lot)
-        complaint = self._complaint('transport', qty=5.0)
-        before = self._on_hand(self.stock_location)
-        with self.assertRaisesRegex(UserError, 'photo'):
-            complaint.with_user(self.qa_user).action_process_stock()
-        complaint.transport_proof = _photo()
-        complaint.with_user(self.qa_user).action_process_stock()
-        self.assertEqual(self._on_hand(self.disposal), 5.0)
-        self.assertEqual(self._on_hand(self.stock_location), before,
-                         'our own stock is not touched by a transportation issue')
-
-    def test_quantity_cannot_exceed_delivered(self):
-        complaint = self._complaint('transport', qty=4.0, transport_proof=_photo())
-        self.assertEqual(complaint.delivered_qty, 4.0)
-        with self.assertRaisesRegex(ValidationError, 'more than'):
-            complaint.quantity = 40.0
-        with self.assertRaisesRegex(ValidationError, 'more than'):
-            self._complaint('transport', qty=4.0, quantity=5.0)
-        complaint.quantity = 3.0
-
     def test_workflow_fields_cannot_be_written(self):
-        complaint = self._complaint('transport')
-        for vals in ({'stock_processed': True}, {'recall_id': False}):
-            with self.assertRaisesRegex(UserError, 'workflow'):
-                complaint.with_user(self.qa_user).write(vals)
+        complaint = self._complaint()
+        with self.assertRaisesRegex(UserError, 'workflow'):
+            complaint.with_user(self.qa_user).write({'recall_id': False})
 
-    def test_repeated_complaints_raise_one_recall(self):
-        first = self._complaint('transport', qty=2.0)
-        self._complaint('other', qty=2.0, customer_cause='Customer-side mix-up.')
-        second = self._complaint('transport', qty=2.0, classification='critical')
-        self.assertFalse(first.recall_id, 'Other is not counted, two complaints are not enough')
-        third = self._complaint('transport', qty=2.0)
-        recall = third.recall_id
+    def test_severity_based_recall_creation(self):
+        """Recall is created only on action_investigate for Major (Class II) / Critical (Class I)."""
+        minor_c = self._complaint(qty=2.0, classification='minor')
+        self.assertEqual(minor_c.state, 'in_review')
+        self.assertFalse(minor_c.recall_id, 'Minor complaint must not create a recall')
+
+        major_c = self._complaint(qty=2.0, classification='major')
+        self.assertTrue(major_c.recall_id)
+        self.assertEqual(major_c.recall_id.state, 'draft')
+        self.assertEqual(major_c.recall_id.recall_class, 'class_2')
+        self.assertEqual(major_c.recall_id.batch_ids.lot_id, self.released_lot)
+
+        # Creating a Critical complaint does not create a recall until action_investigate.
+        crit_picking = self.create_outgoing_delivery(self.tablet, self.released_lot, qty=2.0)
+        crit_c = self.env['pharma.complaint'].create({
+            'picking_id': crit_picking.id,
+            'partner_id': self.customer.id,
+            'product_id': self.tablet.id,
+            'lot_id': self.released_lot.id,
+            'description': 'Critical complaint',
+            'classification': 'critical',
+        })
+        self.assertFalse(crit_c.recall_id, 'Recall must only be created on action_investigate')
+        crit_c.action_investigate()
+        recall = crit_c.recall_id
         self.assertTrue(recall)
+        self.assertNotEqual(recall, major_c.recall_id)
         self.assertEqual(recall.state, 'draft')
-        self.assertEqual((first | second | third).recall_id, recall)
-        self.assertEqual(recall.cause, 'transport')
         self.assertEqual(recall.recall_class, 'class_1')
         self.assertEqual(recall.batch_ids.lot_id, self.released_lot)
-        fourth = self._complaint('transport', qty=2.0)
-        self.assertEqual(fourth.recall_id, recall, 'a later complaint joins the open recall')
-        self.assertEqual(self.env['pharma.recall'].search_count(
-            [('complaint_ids.product_id', '=', self.tablet.id)]), 1)
-        with self.assertRaisesRegex(UserError, 'recall'):
-            third.with_user(self.qa_user).action_process_stock()
-        # The recovered goods are held in the recall location, then the
-        # deviation's Reject sends them to disposal; our stock stays (transport).
+
+        # Set recall cause and verify recovered goods flow through to disposal.
+        recall.write({'cause': 'other', 'other_cause': 'Critical quality concern'})
         self.env['stock.quant']._update_available_quantity(
             self.tablet, self.stock_location, 20.0, lot_id=self.released_lot)
-        in_stock = self._on_hand(self.stock_location)
         recall.with_user(self.qa_user).action_initiate()
-        self.recover(recall, recovered={recall.customer_ids[:1]: 4.0})
+        self.recover(recall, recovered={recall.customer_ids[:1]: 2.0})
         recall.action_move_to_recalled_location()
         self.assertEqual(self._on_hand(recall.location_dest_id), 4.0)
         self.close_deviation(recall.deviation_id, 'reject')
-        self.assertEqual(self._on_hand(self.disposal), 4.0)
-        self.assertEqual(self._on_hand(self.stock_location), in_stock)
-        self.assertEqual(self.released_lot.lot_status, 'released')
+        self.assertEqual(self._on_hand(self.disposal), 24.0)
+        self.assertEqual(self._on_hand(self.stock_location), 0.0)
+        self.assertEqual(self.released_lot.lot_status, 'rejected')
 
     def test_defect_recall_needs_genuine_verdict(self):
         self._retained_sample()
@@ -275,9 +211,14 @@ class TestComplaintCause(PharmaReturnsRecallCommon):
         moved = recall.internal_recovery_picking_ids | recall.customer_ids.recovery_picking_id
         self.assertEqual(moved.location_dest_id, self.defect_location)
         self.assertEqual(self._on_hand(self.defect_location), 14.0)
+        on_hand = self.tablet.qty_available
         self.close_deviation(recall.deviation_id, 'reject')
         self.assertEqual(self._on_hand(self.disposal), 14.0)
         self.assertEqual(self.released_lot.lot_status, 'rejected')
+        # Stock in Disposal waits for destruction: it is no longer on hand.
+        self.env.invalidate_all()
+        self.assertEqual(self.tablet.qty_available, on_hand - 14.0)
+        self.assertEqual(self.released_lot.product_qty, 0.0)
         self.assertEqual(recall.state, 'closed')
 
     def test_defect_without_reserve_sample_says_how_to_go_on(self):
@@ -356,8 +297,6 @@ class TestComplaintCause(PharmaReturnsRecallCommon):
                          'every cause uses the Recalled Products location')
         recall.cause = 'other'
         self.assertEqual(recall.location_dest_id, recalled)
-        recall.cause = 'transport'
-        self.assertEqual(recall.location_dest_id, recalled)
         chosen = self.env['stock.location'].create({
             'name': 'QA Hold Bay', 'usage': 'internal',
             'location_id': self.warehouse.view_location_id.id})
@@ -418,37 +357,6 @@ class TestComplaintCause(PharmaReturnsRecallCommon):
         recall.action_move_to_recalled_location()
         self.assertEqual(recall.state, 'qa_decision')
         self.assertIn('No stock was moved', recall.message_ids[:1].body)
-
-    def test_transport_recall_holds_only_delivered_goods(self):
-        """Transportation issue: only the recovered delivered goods come in, our
-        own stock stays and the batch stays released; Reject sends them to
-        disposal, still without touching our stock."""
-        self.create_outgoing_delivery(self.tablet, self.released_lot, qty=9.0)
-        self.env['stock.quant']._update_available_quantity(
-            self.tablet, self.stock_location, 25.0, lot_id=self.released_lot)
-        in_stock = self._on_hand(self.stock_location)
-        recall = self.env['pharma.recall'].create({
-            'reason': 'Pallets crushed by the carrier',
-            'cause': 'transport',
-            'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
-        })
-        qa_recall = recall.with_user(self.qa_user)
-        with self.assertRaisesRegex(UserError, 'only for a manufacturing defect'):
-            qa_recall.action_start_evaluation()
-        qa_recall.action_initiate()
-        self.assertEqual(self.released_lot.lot_status, 'released')
-        with self.assertRaisesRegex(UserError, 'before it is initiated'):
-            recall.cause = 'manufacturing_defect'
-        self.assertFalse(recall.retention_steps)
-        self.recover(recall, recovered=9.0)
-        recall.action_move_to_recalled_location()
-        self.assertEqual(self._on_hand(recall.location_dest_id), 9.0)
-        self.assertFalse(recall.internal_recovery_picking_ids)
-        self.assertEqual(recall.mock_reconciled_percentage, 100.0)
-        self.close_deviation(recall.deviation_id, 'reject')
-        self.assertEqual(self._on_hand(self.disposal), 9.0)
-        self.assertEqual(self._on_hand(self.stock_location), in_stock)
-        self.assertEqual(self.released_lot.lot_status, 'released')
 
     def test_defect_recall_not_genuine_is_not_required(self):
         """All CoA parameters within limits: Initiate Recall records Not Genuine,
@@ -525,7 +433,5 @@ class TestComplaintCause(PharmaReturnsRecallCommon):
                 'product_id': self.tablet.id,
                 'lot_id': other_lot.id,
                 'description': 'Complaint on a disposed delivery',
-                'cause': 'transport',
-                'quantity': 2.0,
             })
         self.assertNotIn('recalled_back_qty', Complaint._fields)

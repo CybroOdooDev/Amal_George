@@ -36,6 +36,10 @@
                             confirm="The recovered stock (and, for a manufacturing defect, our own stock of the batches) is moved to the recall location and a deviation is opened for the QA decision. Continue?"/>
                     <button name="action_view_deviation" string="Open Deviation" type="object" class="oe_highlight" invisible="state != 'qa_decision' or deviation_status == 'closed'"/>
                     <button name="action_close_recall" string="Close Recall" type="object" class="btn-success" invisible="state != 'qa_decision' or deviation_status != 'closed'" groups="pharmaceutical_base.group_pharma_role_qa"/>
+                    <field name="destroyed" invisible="1"/>
+                    <button name="action_open_destruction_wizard" string="Destruction" type="object" class="btn-danger"
+                            invisible="state != 'closed' or deviation_disposition != 'reject' or destroyed"
+                            groups="pharmaceutical_base.group_pharma_role_qa"/>
                     <button name="action_cancel" string="Cancel" type="object" invisible="state not in ('draft', 'under_evaluation', 'initiated')" groups="pharmaceutical_base.group_pharma_role_qa"
                             confirm="Cancel this recall (created by mistake)? Recalled batches are released again."/>
                     <field name="state" widget="statusbar" class="ms-auto" invisible="cause == 'manufacturing_defect'" statusbar_visible="draft,initiated,recovery,qa_decision,closed"/>
@@ -87,6 +91,13 @@
                             <field name="qa_closed_by" readonly="1"/>
                             <field name="qa_closed_on" readonly="1"/>
                         </group>
+                        <group string="Controlled Destruction" invisible="not destroyed">
+                            <field name="destruction_date" readonly="1"/>
+                            <field name="destruction_method" readonly="1"/>
+                            <field name="destruction_witness_id" readonly="1"/>
+                            <field name="destruction_certificate" filename="destruction_certificate_filename" readonly="1"/>
+                            <field name="destruction_certificate_filename" invisible="1"/>
+                        </group>
                     </group>
                     <div class="alert alert-warning" role="alert" invisible="not retention_steps">
                         <strong>Before the batch can be recalled (manufacturing defect):</strong>
@@ -117,11 +128,11 @@
                         <page string="Customer Traceability" name="customers">
                             <field name="customer_ids" readonly="state in ('qa_decision', 'closed', 'not_required', 'cancelled')">
                                 <list editable="bottom" create="0" delete="0" decoration-muted="acknowledgement_status == 'already_reconciled'">
-                                    <field name="partner_id" readonly="1"/>
-                                    <field name="lot_id" readonly="1"/>
-                                    <field name="gross_delivered_qty" optional="show" readonly="1"/>
-                                    <field name="previously_recovered_qty" optional="show" readonly="1"/>
-                                    <field name="delivered_qty" readonly="1" string="Net in Market"/>
+                                    <field name="partner_id" readonly="1" force_save="1"/>
+                                    <field name="lot_id" readonly="1" force_save="1"/>
+                                    <field name="gross_delivered_qty" optional="show" readonly="1" force_save="1"/>
+                                    <field name="previously_recovered_qty" optional="show" readonly="1" force_save="1"/>
+                                    <field name="delivered_qty" readonly="1" force_save="1" string="Net in Market"/>
                                     <field name="notified_date" readonly="1"/>
                                     <field name="acknowledgement_status" widget="badge" decoration-info="acknowledgement_status == 'pending'" decoration-success="acknowledgement_status == 'acknowledged'" decoration-warning="acknowledgement_status == 'disputed'" decoration-muted="acknowledgement_status == 'already_reconciled'"/>
                                     <field name="recovered_qty" readonly="parent.state != 'recovery'" column_invisible="not parent.recover_stock"/>

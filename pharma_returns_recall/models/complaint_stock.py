@@ -28,21 +28,19 @@ from odoo.addons.pharma_retention_sample.models.pharma_retention_sample import S
 
 RECALL_CAUSES = [
     ('manufacturing_defect', 'Manufacturing Defect'),
-    ('transport', 'Transportation Issue'),
     ('other', 'Other'),
-]
-# A complaint is about one customer's goods: a manufacturing defect is
-# investigated on a recall (reserve sample CoA check), not on a complaint.
-COMPLAINT_CAUSES = [
-    ('transport', 'Transportation Issue'),
-    ('other', 'Other (Customer Specific)'),
 ]
 RETENTION_VERDICTS = [
     ('genuine', 'Genuine Defect'),
     ('not_genuine', 'Not Genuine'),
 ]
-# Causes whose stock goes to the warehouse disposal location.
-DISPOSAL_CAUSES = ('transport',)
+DESTRUCTION_METHODS = [
+    ('incineration', 'Incineration'),
+    ('chemical_inactivation', 'Chemical Inactivation'),
+    ('autoclaving', 'Autoclaving'),
+    ('encapsulation', 'Encapsulation'),
+    ('other', 'Other'),
+]
 # Recalls whose stock went to Disposal: closed with the deviation's Reject
 # (released or not genuine recalls do not count).
 DISPOSED_RECALL_DOMAIN = [('recall_id.state', '=', 'closed'),
@@ -189,22 +187,125 @@ def move_returned_stock(env, line, dest, ptype, origin):
         available = sum(q.quantity - q.reserved_quantity for q in quants)
         quantity = min(left, available)
         if quantity > 0:
-            pickings |= transfer_lot(env, line.lot_id, quantity, location, dest, ptype, origin)
+            # The customer stays on the transfer: on release this stock goes
+            # back to the location it was delivered from.
+            pickings |= transfer_lot(env, line.lot_id, quantity, location, dest, ptype, origin,
+                                     partner=line.partner_id)
             left -= quantity
     return pickings
 
 
+def delivered_from_location(env, lot, partner):
+    """Internal location ``lot`` was taken from for its deliveries to
+    ``partner`` (the latest one): the source of the delivery, followed back
+    through the pick and pack steps of a multi-step warehouse. Empty when the
+    delivery cannot be traced or its location is no longer in use."""
+    lines = env['stock.move.line'].sudo().search([
+        ('lot_id', '=', lot.id), ('state', '=', 'done'),
+        ('location_dest_id.usage', '=', 'customer'), ('location_id.usage', '=', 'internal'),
+        ('picking_id.partner_id', 'child_of', partner.commercial_partner_id.id),
+    ], order='date desc, id desc')
+    for line in lines:
+        location, move, seen = line.location_id, line.move_id, set()
+        while move and move.move_orig_ids and move.id not in seen:
+            seen.add(move.id)
+            previous = move.move_orig_ids.move_line_ids.filtered(
+                lambda ml: ml.lot_id == lot and ml.state == 'done'
+                and ml.location_id.usage == 'internal')
+            if not previous:
+                break
+            location, move = previous[0].location_id, previous[0].move_id
+        if location.active and location.usage == 'internal':
+            return location
+    return env['stock.location']
+
+
+def return_to_origin(env, lot, pickings, held_in, ptype, origin, fallback):
+    """Moves ``lot`` held in ``held_in`` back to where ``pickings`` brought it
+    from: our own stock to the location it was taken from, stock coming from a
+    customer (a transfer with a partner) to the location it was delivered
+    from. A location that cannot take it back (no longer internal, archived,
+    inside ``held_in``) is replaced by ``fallback``, which also takes anything
+    left. Returns the transfers made."""
+    Location = env['stock.location'].sudo()
+    inside_held = Location.search([('id', 'child_of', held_in.id)])
+    lines = pickings.move_line_ids.filtered(
+        lambda ml: ml.lot_id == lot and ml.state == 'done' and ml.quantity > 0
+        and ml.location_dest_id in inside_held)
+    plan = {}
+    for line in lines.sorted('id'):
+        partner = line.picking_id.partner_id
+        if line.location_id.usage == 'customer' or partner:
+            dest = delivered_from_location(env, lot, partner) if partner else Location
+        else:
+            dest = line.location_id
+        if not dest or not dest.active or dest.usage != 'internal' or dest in inside_held:
+            dest = fallback
+        key = (line.location_dest_id, dest)
+        plan[key] = plan.get(key, 0.0) + line.uom_id._compute_quantity(
+            line.quantity, line.product_id.uom_id)
+    moved = env['stock.picking']
+    for (held_at, dest), quantity in plan.items():
+        quants = env['stock.quant'].sudo().search([
+            ('lot_id', '=', lot.id), ('location_id', '=', held_at.id)])
+        available = sum(q.quantity - q.reserved_quantity for q in quants)
+        quantity = min(quantity, available)
+        if quantity > 0:
+            moved |= transfer_lot(env, lot, quantity, held_at, dest, ptype, origin)
+    rest, _left = move_internal_lot_stock(env, lot, fallback, ptype, origin, source=held_in)
+    return moved | rest
+
+
+def _non_saleable_location_ids(env, warehouse):
+    """IDs of recalled, quarantine, and disposal locations never used for release."""
+    excluded = env['stock.location'].sudo()
+    for xmlid in (*_RECALLED_DATA_LOCS, 'pharma_returns_recall.stock_location_recalled_products'):
+        loc = env.ref(xmlid, raise_if_not_found=False)
+        if loc:
+            excluded |= loc
+    company = warehouse.company_id
+    if company.pharma_recalled_location_id:
+        excluded |= company.pharma_recalled_location_id
+    if company.pharma_returns_quarantine_location_id:
+        excluded |= company.pharma_returns_quarantine_location_id
+    if warehouse.dispose_location_id:
+        excluded |= warehouse.dispose_location_id
+    named_non_saleable = env['stock.location'].sudo().search([
+        ('usage', '=', 'internal'),
+        ('company_id', 'in', (company.id, False)),
+        '|', '|',
+        ('name', 'ilike', 'recalled'),
+        ('name', 'ilike', 'quarantine'),
+        ('name', 'ilike', 'dispos'),
+    ])
+    excluded |= named_non_saleable
+    if not excluded:
+        return []
+    return env['stock.location'].sudo().search([('id', 'child_of', excluded.ids)]).ids
+
+
 def release_location_for_product(env, product, warehouse):
-    """Where released stock of ``product`` is stored: a location of its
-    Storage Class (the warehouse's first), else the warehouse stock."""
+    """Where released stock of ``product`` is stored: a saleable location of
+    its Storage Class (preferring under ``warehouse.lot_stock_id``, never a
+    recalled/quarantine/disposal location), else ``warehouse.lot_stock_id``."""
     storage_class = product.storage_category_id
     if storage_class:
         Location = env['stock.location'].sudo()
-        domain = [('usage', '=', 'internal'), ('storage_category_id', '=', storage_class.id),
-                  ('company_id', 'in', (warehouse.company_id.id, False))]
-        area = Location.search(domain + [('id', 'child_of', warehouse.view_location_id.id)],
-                               limit=1, order='complete_name') \
+        domain = [
+            ('usage', '=', 'internal'),
+            ('storage_category_id', '=', storage_class.id),
+            ('company_id', 'in', (warehouse.company_id.id, False)),
+        ]
+        excluded_ids = _non_saleable_location_ids(env, warehouse)
+        if excluded_ids:
+            domain.append(('id', 'not in', excluded_ids))
+        area = (
+            Location.search(domain + [('id', 'child_of', warehouse.lot_stock_id.id)],
+                            limit=1, order='complete_name')
+            or Location.search(domain + [('id', 'child_of', warehouse.view_location_id.id)],
+                               limit=1, order='complete_name')
             or Location.search(domain, limit=1, order='complete_name')
+        )
         if area:
             return area
     return warehouse.lot_stock_id

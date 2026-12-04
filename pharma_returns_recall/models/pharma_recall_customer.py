@@ -144,6 +144,13 @@ class PharmaRecallCustomer(models.Model):
         for rec in self:
             rec.unaccounted_qty = max(0.0, (rec.delivered_qty or 0.0) - (rec.recovered_qty or 0.0))
 
+    def _pharma_untouched(self):
+        """Not notified and nothing recovered yet: the line still follows the
+        delivery history of its batch."""
+        self.ensure_one()
+        return not (self.notified_date or self.recovered_qty or self.returned_qty
+                    or self.recovery_picking_id)
+
     def action_mark_acknowledged(self):
         """Mark customer response as acknowledged."""
         for rec in self:

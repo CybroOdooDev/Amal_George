@@ -21,7 +21,7 @@
 #############################################################################
 {
     'name': 'Pharmaceutical ERP — Returns, Complaints & Recall',
-    'version': '20.0.1.10.0',
+    'version': '20.0.1.12.0',
     'category': 'Manufacturing',
     'summary': (
         'Post-dispatch pharma operations: sales returns, '
@@ -57,9 +57,13 @@ and Class I/II/III product recalls with mock drill capability.""",
         'views/stock_picking_views.xml',
         'views/res_config_settings_views.xml',
         'views/menus.xml',
+        'wizard/pharma_destruction_wizard_views.xml',
         'wizard/pharma_return_reason_wizard_views.xml',
         'report/pharma_recall_report_templates.xml',
         'report/pharma_reports.xml',
+    ],
+    'demo': [
+        'demo/pharma_returns_recall_demo.xml',
     ],
     'installable': True,
     'application': False,

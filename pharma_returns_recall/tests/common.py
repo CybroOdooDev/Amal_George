@@ -71,21 +71,23 @@ class PharmaReturnsRecallCommon(PharmaTraceabilityCommon):
         cls.customer_location = cls.env.ref('stock.stock_location_customers')
         cls.outgoing_type = cls.warehouse.out_type_id
 
-    def create_outgoing_delivery(self, product, lot, qty=100.0):
-        """Create and validate a done outgoing delivery picking for a lot."""
+    def create_outgoing_delivery(self, product, lot, qty=100.0, location=None):
+        """Create and validate a done outgoing delivery picking for a lot
+        (taken from ``location``, the warehouse stock by default)."""
+        location = location or self.stock_location
         self.env['stock.quant']._update_available_quantity(
-            product, self.stock_location, qty, lot_id=lot
+            product, location, qty, lot_id=lot
         )
         picking = self.env['stock.picking'].create({
             'partner_id': self.customer.id,
             'picking_type_id': self.outgoing_type.id,
-            'location_id': self.stock_location.id,
+            'location_id': location.id,
             'location_dest_id': self.customer_location.id,
             'move_ids': [(0, 0, {
                 'product_id': product.id,
                 'product_uom_qty': qty,
                 'uom_id': product.uom_id.id,
-                'location_id': self.stock_location.id,
+                'location_id': location.id,
                 'location_dest_id': self.customer_location.id,
             })],
         })
@@ -100,7 +102,7 @@ class PharmaReturnsRecallCommon(PharmaTraceabilityCommon):
                 'lot_id': lot.id,
                 'quantity': qty,
                 'picked': True,
-                'location_id': self.stock_location.id,
+                'location_id': location.id,
                 'location_dest_id': self.customer_location.id,
             })
             move.picked = True

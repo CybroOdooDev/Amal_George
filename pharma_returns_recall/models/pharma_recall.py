@@ -28,11 +28,11 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.tools import float_compare
 
 from .complaint_stock import (
-    DISPOSAL_CAUSES, RECALL_CAUSES, RETENTION_VERDICTS, coa_check_line_vals, coa_check_summary,
+    DESTRUCTION_METHODS, RECALL_CAUSES, RETENTION_VERDICTS, coa_check_line_vals, coa_check_summary,
     coa_check_verdict, company_warehouse, lot_qty_in,
     move_internal_lot_stock, move_returned_stock, picking_type, recalled_location,
     recalled_location_for_lot, release_location, reserve_sample_issues,
-    retention_check_issues, transfer_lot)
+    retention_check_issues, return_to_origin, transfer_lot)
 
 _verdict_write = ContextVar('pharma_recall_verdict_write', default=False)
 
@@ -42,6 +42,8 @@ QA_GROUP = 'pharmaceutical_base.group_pharma_role_qa'
 # Stages in which the recall still runs (stock may still come back).
 ACTIVE_STATES = ('under_evaluation', 'initiated', 'recovery', 'qa_decision')
 DONE_STATES = ('closed', 'not_required', 'cancelled')
+# Stages in which the customer list follows the batches in scope.
+SYNC_STATES = ('draft', 'under_evaluation', 'initiated')
 DEVIATION_CLASS = {'class_1': 'critical', 'class_2': 'major', 'class_3': 'minor'}
 
 
@@ -107,7 +109,8 @@ class PharmaRecall(models.Model):
         help='Draft: batches added. Under Evaluation: the reserve sample is tested '
              '(manufacturing defect). Initiated: batches Recalled, customers notified. '
              'Recovery: returned quantities received and reconciled per customer. '
-             'QA Decision: the deviation decides Release (back to stock) or Reject '
+             'QA Decision: the deviation decides Release (back to the locations it came '
+             'from) or Reject '
              '(Disposal). Closed: deviation closed, all quantities accounted for. '
              'Not Required: the tests passed, nothing was recalled. Cancelled: '
              'created by mistake.',
@@ -177,11 +180,10 @@ class PharmaRecall(models.Model):
     cause = fields.Selection(
         selection=RECALL_CAUSES,
         string='Cause',
-        required=True,
+        required=False,
         tracking=True,
         help='Manufacturing Defect: the reserve sample is tested against the CoA '
-             'first and our own stock of the batch is recalled too; Transportation '
-             'Issue: only the delivered goods are concerned, the batch stays released; '
+             'first and our own stock of the batch is recalled too; '
              'Other: the batch is recalled, only the recovered goods come in.',
     )
     other_cause = fields.Char(
@@ -269,6 +271,44 @@ class PharmaRecall(models.Model):
         compute='_compute_recovery_picking_count',
         help='Number of incoming and internal stock transfers created for recalled stock.',
     )
+    destroyed = fields.Boolean(
+        string='Destroyed',
+        readonly=True,
+        copy=False,
+        tracking=True,
+        help='True once the rejected recall stock has been destroyed to Inventory Loss.',
+    )
+    destruction_date = fields.Date(
+        string='Destruction Date',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    destruction_method = fields.Selection(
+        selection=DESTRUCTION_METHODS,
+        string='Destruction Method',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    destruction_witness_id = fields.Many2one(
+        comodel_name='res.users',
+        string='Destruction Witness',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    destruction_certificate = fields.Binary(
+        string='Destruction Certificate',
+        attachment=True,
+        readonly=True,
+        copy=False,
+    )
+    destruction_certificate_filename = fields.Char(
+        string='Destruction Certificate Filename',
+        readonly=True,
+        copy=False,
+    )
 
     @api.depends('cause', 'company_id', 'batch_ids.lot_id.product_id.storage_category_id')
     def _compute_location_dest_id(self):
@@ -327,7 +367,10 @@ class PharmaRecall(models.Model):
                 and r.recover_stock != bool(vals['recover_stock'])):
             raise UserError(self.env._(
                 "Recover Stock cannot change once the recovery is over."))
-        return super().write(vals)
+        res = super().write(vals)
+        if 'batch_ids' in vals:
+            self._pharma_sync_customer_list()
+        return res
 
     def _pharma_stock_pickings(self):
         """Every transfer of the recall: customer recoveries, internal moves
@@ -374,107 +417,145 @@ class PharmaRecall(models.Model):
         for vals in vals_list:
             if vals.get('name', 'New') == 'New':
                 vals['name'] = self.env['ir.sequence'].next_by_code('pharma.recall') or 'New'
-        return super().create(vals_list)
+        recalls = super().create(vals_list)
+        # Customer traceability is shown from the start, not only at initiation.
+        recalls._pharma_sync_customer_list()
+        return recalls
 
-    def _pharma_populate_customer_list(self):
-        """Build the customer list from batch delivery history (done outgoing move lines),
-        accounting for stock already reconciled in prior completed recalls or returns.
-        Run by Initiate Recall; customers already listed are kept as they are.
-        """
-        self.ensure_one()
-        if not self.batch_ids:
-            raise UserError(self.env._("Define at least one batch in scope first."))
+    @api.onchange('batch_ids')
+    def _onchange_batch_ids_customers(self):
+        """Show at once the customers who received the batches in scope."""
+        if self.state not in SYNC_STATES:
+            return
+        lots = self.batch_ids.lot_id
+        commands = [(2, line.id) if line._origin else (3, line.id)
+                    for line in self.customer_ids
+                    if line.lot_id not in lots and line._pharma_untouched()]
+        keys = {(c.partner_id.id, c.lot_id.id) for c in self.customer_ids if c.lot_id in lots}
+        for key, vals in self._pharma_customer_distribution(lots).items():
+            if key not in keys:
+                commands.append((0, 0, vals))
+        if commands:
+            self.customer_ids = commands
 
-        lots = self.batch_ids.mapped('lot_id')
-        outgoing_lines = self.env['stock.move.line'].search([
+    def _pharma_customer_distribution(self, lots):
+        """Customer lines for ``lots`` from the delivery history (done deliveries
+        to customers), net of returns and of what earlier closed recalls
+        reconciled: {(partner id, lot id): line values}."""
+        if not lots:
+            return {}
+        MoveLine = self.env['stock.move.line'].sudo()
+        customer_map = {}
+        for sml in MoveLine.search([
             ('lot_id', 'in', lots.ids),
             ('state', '=', 'done'),
             ('location_dest_id.usage', '=', 'customer'),
             ('location_id.usage', '!=', 'customer'),
-        ])
-        if not outgoing_lines:
-            self.message_post(body=self.env._(
-                "No done delivery shipments found for the specified batches."
-            ))
-            return
-
-        # Group gross delivered quantities by partner and lot
-        customer_map = {}
-        for sml in outgoing_lines:
+        ]):
             partner = sml.picking_id.partner_id
-            if not partner:
-                continue
-            key = (partner.id, sml.lot_id.id)
-            customer_map[key] = customer_map.get(key, 0.0) + (sml.quantity or 0.0)
+            if partner:
+                key = (partner.id, sml.lot_id.id)
+                customer_map[key] = customer_map.get(key, 0.0) + (sml.quantity or 0.0)
+        if not customer_map:
+            return {}
 
-        # Query previously reconciled quantities across completed recalls.
-        # A batch is reconciled if recovered or unaccounted with QA explanation.
-        prior_recall_lines = self.env['pharma.recall.customer'].search([
-            ('recall_id.state', '=', 'closed'),
-            ('recall_id', '!=', self.id),
-            ('lot_id', 'in', lots.ids),
-        ])
+        # Quantities reconciled in earlier closed recalls: recovered, or
+        # unaccounted with an explanation.
         prior_reconciled_map = {}
-        for prl in prior_recall_lines:
+        for prl in self.env['pharma.recall.customer'].sudo().search([
+            ('recall_id.state', '=', 'closed'),
+            ('recall_id', 'not in', self.ids),
+            ('lot_id', 'in', lots.ids),
+        ]):
             key = (prl.partner_id.id, prl.lot_id.id)
-            # Recovered stock + justified unaccounted stock
-            reconciled_amount = (prl.recovered_qty or 0.0)
+            reconciled_amount = prl.recovered_qty or 0.0
             if prl.unaccounted_explanation:
-                reconciled_amount += (prl.unaccounted_qty or 0.0)
+                reconciled_amount += prl.unaccounted_qty or 0.0
             prior_reconciled_map[key] = prior_reconciled_map.get(key, 0.0) + reconciled_amount
 
-        # Subtract completed customer returns from delivered quantities per partner and lot
-        prior_return_lines = self.env['stock.move.line'].search([
+        # Done customer returns come off the delivered quantity.
+        for prt in MoveLine.search([
             ('lot_id', 'in', lots.ids),
             ('state', '=', 'done'),
             ('location_id.usage', '=', 'customer'),
             ('location_dest_id.usage', '!=', 'customer'),
-        ])
-        for prt in prior_return_lines:
+        ]):
             partner = prt.picking_id.partner_id
-            if not partner:
-                continue
-            key = (partner.id, prt.lot_id.id)
+            key = partner and (partner.id, prt.lot_id.id)
             if key in customer_map:
                 customer_map[key] = max(0.0, customer_map[key] - (prt.quantity or 0.0))
 
-        existing_keys = {(c.partner_id.id, c.lot_id.id) for c in self.customer_ids}
-        new_lines = []
+        lines = {}
         for (partner_id, lot_id), gross_qty in customer_map.items():
-            if (partner_id, lot_id) not in existing_keys:
-                prior_reconciled = prior_reconciled_map.get((partner_id, lot_id), 0.0)
-                net_in_market = max(0.0, gross_qty - prior_reconciled)
+            prior_reconciled = prior_reconciled_map.get((partner_id, lot_id), 0.0)
+            net_in_market = max(0.0, gross_qty - prior_reconciled)
+            vals = {
+                'partner_id': partner_id,
+                'lot_id': lot_id,
+                'gross_delivered_qty': gross_qty,
+                'previously_recovered_qty': prior_reconciled,
+                'delivered_qty': net_in_market,
+                'acknowledgement_status': 'pending',
+                'unaccounted_explanation': False,
+            }
+            if net_in_market <= 0.0:
+                vals.update({
+                    'acknowledgement_status': 'already_reconciled',
+                    'unaccounted_explanation': self.env._(
+                        "Fully reconciled in prior completed recall(s) or return(s) "
+                        "(Gross: %s, Prior Reconciled: %s).",
+                        gross_qty, prior_reconciled),
+                })
+            lines[(partner_id, lot_id)] = vals
+        return lines
 
-                line_vals = {
-                    'partner_id': partner_id,
-                    'lot_id': lot_id,
-                    'gross_delivered_qty': gross_qty,
-                    'previously_recovered_qty': prior_reconciled,
-                    'delivered_qty': net_in_market,
-                }
+    def _pharma_sync_customer_list(self):
+        """Keep the customer traceability in step with the batches in scope,
+        from the moment they are added until the customers are notified:
+        customers of a new batch are added, those of a removed batch dropped,
+        and quantities of lines not notified yet refreshed."""
+        for rec in self.filtered(lambda r: r.state in SYNC_STATES):
+            lots = rec.batch_ids.lot_id
+            commands = [(2, line.id) for line in rec.customer_ids
+                        if line.lot_id not in lots and line._pharma_untouched()]
+            existing = {(c.partner_id.id, c.lot_id.id): c for c in rec.customer_ids
+                        if c.lot_id in lots}
+            added = 0
+            for key, vals in rec._pharma_customer_distribution(lots).items():
+                line = existing.get(key)
+                if not line:
+                    commands.append((0, 0, vals))
+                    added += 1
+                elif line._pharma_untouched():
+                    quantities = {f: vals[f] for f in (
+                        'gross_delivered_qty', 'previously_recovered_qty', 'delivered_qty')}
+                    if line.acknowledgement_status in ('pending', 'already_reconciled'):
+                        quantities.update(
+                            acknowledgement_status=vals['acknowledgement_status'],
+                            unaccounted_explanation=vals['unaccounted_explanation']
+                            or (line.unaccounted_explanation
+                                if line.acknowledgement_status != 'already_reconciled'
+                                else False))
+                    if any(line[f] != v for f, v in quantities.items()):
+                        commands.append((1, line.id, quantities))
+            if commands:
+                rec.write({'customer_ids': commands})
+            if added:
+                rec.message_post(body=self.env._(
+                    "Customer traceability: %d customer line(s) added from the delivery "
+                    "history of the batches.", added))
 
-                if net_in_market <= 0.0:
-                    line_vals.update({
-                        'acknowledgement_status': 'already_reconciled',
-                        'unaccounted_explanation': self.env._(
-                            "Fully reconciled in prior completed recall(s) or return(s) "
-                            "(Gross: %s, Prior Reconciled: %s).",
-                            gross_qty, prior_reconciled
-                        ),
-                    })
-                else:
-                    line_vals.update({
-                        'acknowledgement_status': 'pending',
-                    })
-
-                new_lines.append((0, 0, line_vals))
-
-        if new_lines:
-            self.write({'customer_ids': new_lines})
+    def _pharma_populate_customer_list(self):
+        """Customer list from the delivery history of the batches (run again
+        by Initiate Recall: missing customers are added, quantities of lines
+        not notified yet refreshed)."""
+        self.ensure_one()
+        if not self.batch_ids:
+            raise UserError(self.env._("Define at least one batch in scope first."))
+        self._pharma_sync_customer_list()
+        if not self.customer_ids:
             self.message_post(body=self.env._(
-                "Auto-populated %d customer distribution lines from batch delivery history.",
-                len(new_lines),
-            ))
+                "No done delivery shipments found for the specified batches."))
 
     def action_suggest_related_batches(self):
         """Use batch genealogy to find sibling batches sharing raw materials."""
@@ -569,6 +650,9 @@ class PharmaRecall(models.Model):
         self.ensure_one()
         self._check_pharma_group(QA_GROUP, self.env._(
             "Only QA can initiate a product recall."))
+        if not self.cause:
+            raise UserError(self.env._(
+                "Select the Cause of recall %s before initiating.", self.name))
         if self.cause == 'manufacturing_defect':
             if self.state == 'draft':
                 raise UserError(self.env._(
@@ -580,9 +664,18 @@ class PharmaRecall(models.Model):
             self._pharma_record_coa_verdict()
             if self.retention_verdict == 'not_genuine':
                 self.state = 'not_required'
+                # Not genuine: anything of the recall already held in the recall
+                # location goes back where it came from.
+                warehouse = company_warehouse(self.env, self.company_id or self.env.company)
+                moved = self._pharma_return_held_stock(
+                    picking_type(self.env, warehouse, 'internal'), self.name, warehouse) \
+                    if warehouse else self.env['stock.picking']
+                self.internal_recovery_picking_ids = [(4, p.id) for p in moved]
                 self.message_post(body=self.env._(
                     "Recall not required: the reserve sample passed the CoA check, "
-                    "nothing is recalled."))
+                    "nothing is recalled.%s",
+                    self.env._(" Held stock returned to its locations (%s).",
+                               ', '.join(moved.mapped('name'))) if moved else ''))
                 return True
         elif self.state != 'draft':
             raise UserError(self.env._("Only Draft recalls can be initiated."))
@@ -594,21 +687,12 @@ class PharmaRecall(models.Model):
         # Customer distribution from the delivery history (adds missing lines).
         self._pharma_populate_customer_list()
 
-        # A transportation issue concerns only the delivered goods: the batch
-        # in our warehouse stays released.
-        if self.cause not in DISPOSAL_CAUSES:
-            for batch_line in self.batch_ids:
-                batch_line.lot_id.sudo().action_recall_lot()
+        for batch_line in self.batch_ids:
+            batch_line.lot_id.sudo().action_recall_lot()
         self.state = 'initiated'
-        if self.cause in DISPOSAL_CAUSES:
-            body = self.env._(
-                "PRODUCT RECALL INITIATED (transportation issue): only the delivered goods "
-                "are recalled, the batches stay released. Notify the customers.")
-        else:
-            body = self.env._(
-                "PRODUCT RECALL INITIATED: Batches moved to RECALLED status. "
-                "Notify the customers.")
-        self.message_post(body=body)
+        self.message_post(body=self.env._(
+            "PRODUCT RECALL INITIATED: Batches moved to RECALLED status. "
+            "Notify the customers."))
         return True
 
     # ------------------------------------------------------------------
@@ -753,7 +837,10 @@ class PharmaRecall(models.Model):
                         cust.recovery_picking_id = picking
                         created |= picking
                         used_locs.add(cust_recall_loc.display_name)
-                    if cust.returned_qty > 0 and rec.cause != 'manufacturing_defect':
+                    # Returned goods are moved with their customer (also for a
+                    # manufacturing defect, before our own stock): on release
+                    # they go back to the location they were delivered from.
+                    if cust.returned_qty > 0:
                         pickings = move_returned_stock(
                             env, cust, cust_recall_loc, int_type, rec.name)
                         rec.internal_recovery_picking_ids = [(4, p.id) for p in pickings]
@@ -798,7 +885,8 @@ class PharmaRecall(models.Model):
                 loc_names = ', '.join(sorted(used_locs)) or recall_loc.display_name
                 body = self.env._(
                     "Recalled stock moved to %(loc)s (%(pickings)s). Deviation %(dev)s "
-                    "decides it: Release returns it to stock, Reject sends it to Disposal.",
+                    "decides it: Release returns it to the locations it came from, "
+                    "Reject sends it to Disposal.",
                     loc=loc_names, pickings=', '.join(created.mapped('name')),
                     dev=rec.deviation_id.name)
             else:
@@ -822,7 +910,8 @@ class PharmaRecall(models.Model):
             'lot_id': first_lot.id,
             'description': self.env._(
                 "PRODUCT RECALL %(name)s: %(reason)s. Recalled stock held in %(loc)s; "
-                "Release returns it to stock, Reject sends it to Disposal.",
+                "Release returns it to the locations it came from, Reject sends it "
+                "to Disposal.",
                 name=self.name, reason=self.reason or '',
                 loc=self.location_dest_id.display_name),
         })
@@ -832,9 +921,9 @@ class PharmaRecall(models.Model):
     # QA Decision -> Closed
     # ------------------------------------------------------------------
     def _pharma_apply_qa_decision(self):
-        """The deviation is closed: Release puts the recalled stock back in its
-        storage location (batch Released again), Reject sends it to Disposal
-        (batch Rejected, except for a transportation issue)."""
+        """The deviation is closed: Release puts the recalled stock back where it
+        came from (batch Released again), Reject sends it to Disposal
+        (batch Rejected)."""
         for rec in self.filtered(lambda r: r.state == 'qa_decision'):
             deviation = rec.deviation_id
             company = rec.company_id or self.env.company
@@ -850,23 +939,14 @@ class PharmaRecall(models.Model):
                 for lot in lots:
                     if lot.lot_status == 'recalled' and lot not in others.batch_ids.lot_id:
                         lot.sudo().write({'lot_status': 'released'})
-                    dest = release_location(self.env, lot, warehouse)
-                    pickings, _left = move_internal_lot_stock(
-                        self.env, lot, dest, int_type, origin,
-                        source=rec._pharma_recall_location(lot))
-                    created |= pickings
-                where = self.env._("back to stock")
+                created |= rec._pharma_return_held_stock(int_type, origin, warehouse)
+                where = self.env._("back to the locations it came from")
             else:
                 disposal = warehouse.sudo()._get_or_create_dispose_location()
                 for lot in lots:
-                    if rec.cause in DISPOSAL_CAUSES:
-                        pickings, _left = move_internal_lot_stock(
-                            self.env, lot, disposal, int_type, origin,
-                            source=rec._pharma_recall_location(lot))
-                    else:
-                        lot.sudo().action_reject_lot()
-                        pickings, _left = move_internal_lot_stock(
-                            self.env, lot, disposal, int_type, origin)
+                    lot.sudo().action_reject_lot()
+                    pickings, _left = move_internal_lot_stock(
+                        self.env, lot, disposal, int_type, origin)
                     created |= pickings
                 where = disposal.display_name
             rec.internal_recovery_picking_ids = [(4, p.id) for p in created]
@@ -885,6 +965,20 @@ class PharmaRecall(models.Model):
                 pickings=(' (%s)' % ', '.join(created.mapped('name'))) if created else '',
                 user=self.env.user.name))
 
+    def _pharma_return_held_stock(self, int_type, origin, warehouse):
+        """Stock of the batches held in the recall location goes back where it
+        came from: our own stock to the location it was taken from, stock
+        recovered or returned from customers to the location it was delivered
+        from (else the batch's storage location)."""
+        self.ensure_one()
+        pickings = self._pharma_stock_pickings()
+        moved = self.env['stock.picking']
+        for lot in self.batch_ids.lot_id:
+            moved |= return_to_origin(
+                self.env, lot, pickings, self._pharma_recall_location(lot), int_type,
+                origin, release_location(self.env, lot, warehouse))
+        return moved
+
     def action_close_recall(self):
         """Close a recall whose deviation is already closed."""
         self.ensure_one()
@@ -900,6 +994,56 @@ class PharmaRecall(models.Model):
         self._pharma_apply_qa_decision()
         return True
 
+    def action_open_destruction_wizard(self):
+        """Open the Destruction wizard pre-populated with disposed lots of this recall."""
+        self.ensure_one()
+        self._check_pharma_group(QA_GROUP, self.env._(
+            "Only QA can initiate controlled pharmaceutical destruction."
+        ))
+        if self.state != 'closed' or self.deviation_disposition != 'reject':
+            raise UserError(self.env._(
+                "Destruction applies only to closed recalls rejected by QA."
+            ))
+        if self.destroyed:
+            raise UserError(self.env._(
+                "Recall %s has already been destroyed.", self.name
+            ))
+        company = self.company_id or self.env.company
+        warehouse = company_warehouse(self.env, company)
+        disposal = warehouse.sudo()._get_or_create_dispose_location()
+        Quant = self.env['stock.quant'].sudo()
+        wizard_lines = []
+        for lot in self.batch_ids.lot_id:
+            on_hand = Quant._get_available_quantity(
+                lot.product_id, disposal, lot_id=lot, strict=True,
+            )
+            if on_hand > 0:
+                wizard_lines.append((0, 0, {
+                    'product_id': lot.product_id.id,
+                    'lot_id': lot.id,
+                    'location_id': disposal.id,
+                    'available_qty': on_hand,
+                    'quantity': on_hand,
+                }))
+        if not wizard_lines:
+            raise UserError(self.env._(
+                "No disposed stock of recall %s remains available in %s.",
+                self.name, disposal.display_name,
+            ))
+        wizard = self.env['pharma.destruction.wizard'].create({
+            'recall_id': self.id,
+            'company_id': company.id,
+            'line_ids': wizard_lines,
+        })
+        return {
+            'type': 'ir.actions.act_window',
+            'name': self.env._('Controlled Destruction'),
+            'res_model': 'pharma.destruction.wizard',
+            'res_id': wizard.id,
+            'view_mode': 'form',
+            'target': 'new',
+        }
+
     def action_cancel(self):
         """Recall created by mistake: cancelled, its batches Released again."""
         self._check_pharma_group(QA_GROUP, self.env._(
@@ -908,7 +1052,7 @@ class PharmaRecall(models.Model):
             if rec.state not in ('draft', 'under_evaluation', 'initiated'):
                 raise UserError(self.env._(
                     "A recall can be cancelled only before the Recovery stage."))
-            if rec.state == 'initiated' and rec.cause not in DISPOSAL_CAUSES:
+            if rec.state == 'initiated':
                 lots = rec.batch_ids.lot_id
                 others = self.search([('id', '!=', rec.id), ('state', 'in', ACTIVE_STATES),
                                       ('batch_ids.lot_id', 'in', lots.ids)])

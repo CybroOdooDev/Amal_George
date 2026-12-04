@@ -68,12 +68,4 @@ class ResConfigSettings(models.TransientModel):
             'pending QA disposition.'
         ),
     )
-    pharma_complaint_recall_threshold = fields.Integer(
-        related='company_id.pharma_complaint_recall_threshold',
-        readonly=False,
-    )
-    pharma_complaint_recall_days = fields.Integer(
-        related='company_id.pharma_complaint_recall_days',
-        readonly=False,
-    )
 

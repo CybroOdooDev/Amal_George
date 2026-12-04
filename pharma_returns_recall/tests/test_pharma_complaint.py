@@ -35,6 +35,7 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
         complaint = self.env['pharma.complaint'].create({
             'partner_id': self.customer.id,
             'product_id': self.tablet.id,
+            'lot_id': self.released_lot.id,
             'description': 'Critical contamination report',
             'classification': 'critical',
             'received_date': today,
@@ -46,6 +47,7 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
         complaint = self.env['pharma.complaint'].create({
             'partner_id': self.customer.id,
             'product_id': self.tablet.id,
+            'lot_id': self.released_lot.id,
             'description': 'Patient reported severe rash',
             'classification': 'critical',
             'is_adr': True,
@@ -62,9 +64,8 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
         complaint = self.env['pharma.complaint'].create({
             'partner_id': self.customer.id,
             'product_id': self.tablet.id,
+            'lot_id': self.released_lot.id,
             'description': 'Broken tablets in bottle',
-            'cause': 'other',
-            'customer_cause': 'Handled at the customer site.',
             'classification': 'major',
         })
         complaint.action_investigate()
@@ -75,9 +76,8 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
         complaint = self.env['pharma.complaint'].create({
             'partner_id': self.customer.id,
             'product_id': self.tablet.id,
+            'lot_id': self.released_lot.id,
             'description': 'Packaging scuff',
-            'cause': 'other',
-            'customer_cause': 'Handled at the customer site.',
             'classification': 'minor',
         })
         complaint.action_investigate()
@@ -108,6 +108,7 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
         self.assertEqual(complaint.product_id, self.tablet)
         self.assertEqual(complaint.lot_id, self.released_lot)
         self.assertEqual(complaint.allowed_product_ids._origin, self.tablet)
+        self.assertEqual(complaint.allowed_lot_ids._origin, self.released_lot)
 
     def test_fully_returned_delivery_excluded_from_complaint_domain(self):
         """Outgoing deliveries that are 100% returned are excluded from complaint picking_id."""
@@ -135,7 +136,6 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
         delivery.invalidate_recordset(['pharma_fully_returned'])
         self.assertTrue(delivery.pharma_fully_returned)
         self.assertNotIn(delivery, self.env['stock.picking'].search(domain))
-        self.assertEqual(complaint.allowed_lot_ids._origin, self.released_lot)
 
     def test_complaint_validations(self):
         """Future received_date and mismatched delivery/product/lot raise ValidationError."""
@@ -144,6 +144,8 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
         with self.assertRaises(ValidationError):
             self.env['pharma.complaint'].create({
                 'partner_id': self.customer.id,
+                'product_id': self.tablet.id,
+                'lot_id': self.released_lot.id,
                 'picking_id': delivery.id,
                 'received_date': date.today() + timedelta(days=2),
                 'description': 'Future date test',
@@ -151,12 +153,15 @@ class TestPharmaComplaint(PharmaReturnsRecallCommon):
         with self.assertRaises(ValidationError):
             self.env['pharma.complaint'].create({
                 'partner_id': other_partner.id,
+                'product_id': self.tablet.id,
+                'lot_id': self.released_lot.id,
                 'picking_id': delivery.id,
                 'description': 'Wrong partner test',
             })
         with self.assertRaises(ValidationError):
             self.env['pharma.complaint'].create({
                 'partner_id': self.customer.id,
+                'product_id': self.tablet.id,
                 'picking_id': delivery.id,
                 'lot_id': self.near_expiry_lot.id,
                 'description': 'Wrong lot for delivery test',

@@ -80,7 +80,10 @@ class PharmaRecallBatch(models.Model):
                 '|', ('production_id', '!=', False), ('move_id.production_id', '!=', False),
                 ('state', '=', 'done')
             ])
-            rec.total_produced_qty = sum(mo_lines.mapped('quantity'))
+            prod_uom = rec.lot_id.product_id.uom_id
+            rec.total_produced_qty = sum(
+                l.uom_id._compute_quantity(l.quantity, prod_uom) for l in mo_lines
+            )
 
             # Done customer deliveries
             del_lines = self.env['stock.move.line'].search([
@@ -98,7 +101,8 @@ class PharmaRecallBatch(models.Model):
             ])
             rec.total_delivered_qty = max(
                 0.0,
-                sum(del_lines.mapped('quantity')) - sum(ret_lines.mapped('quantity')),
+                sum(l.uom_id._compute_quantity(l.quantity, prod_uom) for l in del_lines)
+                - sum(l.uom_id._compute_quantity(l.quantity, prod_uom) for l in ret_lines),
             )
 
     @api.constrains('recall_id', 'lot_id')

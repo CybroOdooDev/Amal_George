@@ -19,5 +19,6 @@
 #    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
+from . import pharma_destruction_wizard
 from . import pharma_return_reason_wizard
 

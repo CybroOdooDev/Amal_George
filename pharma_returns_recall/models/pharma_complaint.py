@@ -25,13 +25,12 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
 from .complaint_stock import (
-    COMPLAINT_CAUSES, DISPOSED_RECALL_DOMAIN, company_warehouse, internal_write, is_internal_write, picking_type,
-    recalled_lots, transfer_lot)
+    DISPOSED_RECALL_DOMAIN, internal_write, is_internal_write, recalled_lots)
 
 _logger = logging.getLogger(__name__)
 
 # Set only by the complaint workflow, never by hand.
-WORKFLOW_FIELDS = {'stock_processed', 'stock_picking_ids', 'recall_id'}
+WORKFLOW_FIELDS = {'recall_id'}
 
 
 class PharmaComplaint(models.Model):
@@ -53,6 +52,7 @@ class PharmaComplaint(models.Model):
     partner_id = fields.Many2one(
         comodel_name='res.partner',
         string='Customer',
+        required=True,
         index=True,
         ondelete='restrict',
         tracking=True,
@@ -61,6 +61,7 @@ class PharmaComplaint(models.Model):
     product_id = fields.Many2one(
         comodel_name='product.product',
         string='Product',
+        required=True,
         index=True,
         ondelete='restrict',
         tracking=True,
@@ -77,7 +78,8 @@ class PharmaComplaint(models.Model):
     lot_id = fields.Many2one(
         comodel_name='stock.lot',
         string='Batch / Lot',
-        ondelete='set null',
+        required=True,
+        ondelete='restrict',
         index=True,
         tracking=True,
         domain="[('product_id', '=', product_id)]",
@@ -192,60 +194,6 @@ class PharmaComplaint(models.Model):
         index=True,
         help='Company managing this customer complaint record.',
     )
-    cause = fields.Selection(
-        selection=COMPLAINT_CAUSES,
-        string='Cause',
-        index=True,
-        tracking=True,
-        help='Transportation Issue: the customer\'s stock goes to the warehouse '
-             'Disposal Location. Other: specific to this customer (describe it), no '
-             'batch action. A manufacturing defect is handled by a product recall.',
-    )
-    customer_cause = fields.Char(
-        string='Customer-Specific Cause',
-        help='What happened at this customer. Required when the cause is Other.',
-    )
-    quantity = fields.Float(
-        string='Complained Quantity',
-        digits='Product Unit',
-        tracking=True,
-        help='Quantity of the batch at the customer concerned by the complaint.',
-    )
-    delivered_qty = fields.Float(
-        string='Delivered Quantity',
-        digits='Product Unit',
-        compute='_compute_delivered_qty',
-        help='Quantity of the product (of the batch, when set) delivered on the '
-             'delivery order: the complained quantity cannot exceed it.',
-    )
-    transport_proof = fields.Image(
-        string='Transport Damage Proof',
-        max_width=1920,
-        max_height=1920,
-        help='Photo from the customer showing the transport damage. Required '
-             'before the stock of a Transportation Issue is processed.',
-    )
-    stock_processed = fields.Boolean(
-        string='Stock Processed',
-        readonly=True,
-        copy=False,
-        tracking=True,
-        help='The complained stock has been moved according to the cause.',
-    )
-    stock_picking_ids = fields.Many2many(
-        comodel_name='stock.picking',
-        relation='pharma_complaint_stock_picking_rel',
-        column1='complaint_id',
-        column2='picking_id',
-        string='Complaint Transfers',
-        readonly=True,
-        copy=False,
-        help='Transfers that moved the complained stock.',
-    )
-    stock_picking_count = fields.Integer(
-        string='Transfers',
-        compute='_compute_stock_picking_count',
-    )
     recall_id = fields.Many2one(
         comodel_name='pharma.recall',
         string='Recall',
@@ -266,11 +214,6 @@ class PharmaComplaint(models.Model):
         compute='_compute_allowed_delivery_items',
         string='Allowed Delivery Lots',
     )
-
-    @api.depends('stock_picking_ids')
-    def _compute_stock_picking_count(self):
-        for rec in self:
-            rec.stock_picking_count = len(rec.stock_picking_ids)
 
     @api.depends('picking_id', 'product_id')
     def _compute_allowed_delivery_items(self):
@@ -373,40 +316,6 @@ class PharmaComplaint(models.Model):
                     rec.product_id.display_name,
                 ))
 
-    @api.constrains('cause', 'customer_cause', 'state')
-    def _check_customer_cause(self):
-        """An Other cause is specific to the customer and must be described."""
-        for rec in self:
-            if rec.cause == 'other' \
-                    and not (rec.customer_cause or '').strip():
-                raise ValidationError(self.env._(
-                    "Describe the customer-specific cause of complaint %s.", rec.name))
-
-    @api.depends('picking_id', 'product_id', 'lot_id')
-    def _compute_delivered_qty(self):
-        for rec in self:
-            lines = rec.picking_id.move_line_ids.filtered(
-                lambda l: l.product_id == rec.product_id
-                and (not rec.lot_id or l.lot_id == rec.lot_id))
-            rec.delivered_qty = sum(
-                l.uom_id._compute_quantity(l.quantity, l.product_id.uom_id) for l in lines)
-
-    @api.constrains('quantity', 'picking_id', 'product_id', 'lot_id')
-    def _check_quantity(self):
-        """The complained quantity cannot exceed what was delivered."""
-        for rec in self:
-            if rec.quantity < 0:
-                raise ValidationError(self.env._("The complained quantity cannot be negative."))
-            if rec.quantity and rec.picking_id and rec.product_id \
-                    and rec.product_id.uom_id.compare(rec.quantity, rec.delivered_qty) > 0:
-                raise ValidationError(self.env._(
-                    "The complained quantity (%(qty)s) of complaint %(name)s is more than "
-                    "the %(delivered)s %(what)s delivered on %(picking)s.",
-                    qty=rec.quantity, name=rec.name, delivered=rec.delivered_qty,
-                    what=rec.lot_id and self.env._("of batch %s", rec.lot_id.name)
-                    or rec.product_id.display_name,
-                    picking=rec.picking_id.name))
-
     @api.constrains('picking_id', 'partner_id', 'product_id', 'lot_id')
     def _check_delivery_consistency(self):
         """Validate customer, product, and lot against the selected delivery order."""
@@ -487,12 +396,11 @@ class PharmaComplaint(models.Model):
                     )
             if rec.is_adr:
                 rec._notify_pharmacovigilance()
-        records._pharma_check_repeat_complaints()
         return records
 
     def write(self, vals):
         """Monitor ADR changes to trigger PV alerts; workflow fields are set
-        by the workflow only; a cause or product change may raise a recall."""
+        by the workflow only."""
         if WORKFLOW_FIELDS & set(vals) and not is_internal_write():
             raise UserError(self.env._(
                 "The stock processing and recall of a complaint "
@@ -501,8 +409,6 @@ class PharmaComplaint(models.Model):
         if vals.get('is_adr'):
             for rec in self:
                 rec._notify_pharmacovigilance()
-        if {'cause', 'product_id', 'lot_id', 'received_date'} & set(vals):
-            self._pharma_check_repeat_complaints()
         return res
 
     def _notify_pharmacovigilance(self):
@@ -544,10 +450,8 @@ class PharmaComplaint(models.Model):
                 raise UserError(self.env._(
                     "Please link Customer and Product before moving to In Review."
                 ))
-            if not rec.cause:
-                raise UserError(self.env._(
-                    "Select the cause of complaint %s before starting the review.", rec.name))
             rec.state = 'in_review'
+        self._pharma_create_severity_recall()
 
     def _dispatch_reply_email(self):
         """Send and record the official reply email to the customer."""
@@ -602,81 +506,12 @@ class PharmaComplaint(models.Model):
                     "Closure Justification.",
                     rec.name,
                 ))
-            stock_issue = rec._pharma_stock_closure_issue()
-            if stock_issue:
-                raise ValidationError(stock_issue)
             if not rec.reply_date:
                 rec._dispatch_reply_email()
             rec.state = 'closed'
             rec.message_post(body=self.env._(
                 "Complaint formally closed by %s.", self.env.user.name
             ))
-
-    # ------------------------------------------------------------------
-    # Cause handling
-    # ------------------------------------------------------------------
-    def _pharma_stock_closure_issue(self):
-        """Why the complaint cannot be closed yet because of its stock, if so."""
-        self.ensure_one()
-        if self.recall_id or self.cause in (False, 'other') or self.stock_processed:
-            return False
-        return self.env._(
-            "Complaint %s: process the complained stock (Process Stock) before closing.",
-            self.name)
-
-    def _pharma_check_qa(self, message):
-        self._check_pharma_group('pharmaceutical_base.group_pharma_role_qa', message)
-
-    def _pharma_cause_destination(self):
-        """Where the complained stock goes for this cause."""
-        self.ensure_one()
-        warehouse = company_warehouse(self.env, self.company_id, self.picking_id)
-        return warehouse.sudo()._get_or_create_dispose_location()
-
-    def action_process_stock(self):
-        """QA moves the complained stock according to the cause."""
-        self.ensure_one()
-        self._pharma_check_qa(self.env._("Only QA can process the stock of a complaint."))
-        if self.state != 'in_review':
-            raise UserError(self.env._("Only a complaint in review can process its stock."))
-        if self.stock_processed:
-            raise UserError(self.env._("The stock of this complaint is already processed."))
-        if self.recall_id:
-            raise UserError(self.env._(
-                "The stock is handled by recall %s.", self.recall_id.name))
-        if self.cause in (False, 'other'):
-            raise UserError(self.env._(
-                "A customer-specific complaint has no stock to process."))
-        if self.cause == 'transport' and not self.transport_proof:
-            raise UserError(self.env._(
-                "Attach the customer's photo of the transport damage first."))
-        if not (self.picking_id and self.lot_id):
-            raise UserError(self.env._("Select the delivery order and batch first."))
-        if self.quantity <= 0:
-            raise UserError(self.env._("Enter the complained quantity."))
-        dest = self._pharma_cause_destination()
-        warehouse = company_warehouse(self.env, self.company_id, self.picking_id)
-        pickings = transfer_lot(
-            self.env, self.lot_id, self.quantity,
-            self.env.ref('stock.stock_location_customers'), dest,
-            picking_type(self.env, warehouse, 'incoming'), self.name, self.partner_id)
-        with internal_write():
-            self.write({'stock_processed': True,
-                        'stock_picking_ids': [(4, p.id) for p in pickings]})
-        body = self.env._(
-            "Complained stock moved to %(dest)s: %(pickings)s.",
-            dest=dest.display_name, pickings=', '.join(pickings.mapped('name')))
-        self.message_post(body=body)
-
-    def action_view_stock_pickings(self):
-        self.ensure_one()
-        return {
-            'type': 'ir.actions.act_window',
-            'name': self.env._('Complaint Transfers'),
-            'res_model': 'stock.picking',
-            'view_mode': 'list,form',
-            'domain': [('id', 'in', self.stock_picking_ids.ids)],
-        }
 
     def action_view_recall(self):
         self.ensure_one()
@@ -689,66 +524,50 @@ class PharmaComplaint(models.Model):
         }
 
     # ------------------------------------------------------------------
-    # Repeated complaints raise a recall
+    # Severity-based recall creation (Major / Critical)
     # ------------------------------------------------------------------
-    def _pharma_check_repeat_complaints(self):
-        """Enough complaints on one product within the configured days
-        raise a draft recall carrying their batches and cause; later ones
-        join the open recall."""
-        candidates = self.filtered(
-            lambda c: c.product_id and c.cause and c.cause != 'other' and not c.recall_id)
-        Complaint = self.sudo()
+    def _pharma_create_severity_recall(self):
+        """Automatically create a draft recall for Major (Class II) or Critical
+        (Class I) complaints; Minor complaints do not raise a recall."""
         Recall = self.env['pharma.recall'].sudo()
-        for (company, product), _group in candidates.grouped(
-                lambda c: (c.company_id, c.product_id)).items():
-            threshold = company.pharma_complaint_recall_threshold
-            if threshold <= 0:
+        severity_to_class = {'critical': 'class_1', 'major': 'class_2'}
+        for rec in self:
+            if rec.recall_id:
+                if rec.lot_id and rec.recall_id.state == 'draft' \
+                        and rec.lot_id not in rec.recall_id.batch_ids.lot_id:
+                    rec.recall_id.sudo().write({
+                        'batch_ids': [(0, 0, {'lot_id': rec.lot_id.id})],
+                    })
                 continue
-            since = fields.Date.today() - timedelta(days=company.pharma_complaint_recall_days or 30)
-            complaints = Complaint.search([
-                ('company_id', '=', company.id),
-                ('product_id', '=', product.id),
-                ('cause', 'not in', [False, 'other']),
-                ('received_date', '>=', since),
-                ('recall_id', '=', False),
-            ])
-            recall = Recall.search([
-                ('company_id', '=', company.id),
-                ('state', 'not in', ('closed', 'not_required', 'cancelled')),
-                '|', ('complaint_ids.product_id', '=', product.id),
-                ('batch_ids.lot_id.product_id', '=', product.id),
-            ], limit=1)
-            if not recall:
-                if len(complaints) < threshold:
-                    continue
-                recall = Recall.create(complaints._pharma_recall_vals(company, product))
-                recall.message_post(body=self.env._(
-                    "Raised automatically: %(count)s complaints on %(product)s within "
-                    "%(days)s days.", count=len(complaints), product=product.display_name,
-                    days=company.pharma_complaint_recall_days or 30))
-            else:
-                new_lots = complaints.lot_id - recall.batch_ids.lot_id
-                if new_lots and recall.state == 'draft':
-                    recall.batch_ids = [(0, 0, {'lot_id': lot.id}) for lot in new_lots]
+            recall_class = severity_to_class.get(rec.classification)
+            if not recall_class:
+                continue
+            vals = rec._pharma_recall_vals(recall_class)
+            recall = Recall.create(vals)
             with internal_write():
-                complaints.recall_id = recall
-            for complaint in complaints:
-                complaint.message_post(body=self.env._(
-                    "Linked to recall %s raised for repeated complaints.", recall.name))
+                rec.recall_id = recall
+            severity_label = dict(rec._fields['classification'].selection).get(
+                rec.classification, rec.classification)
+            recall.message_post(body=self.env._(
+                "Raised automatically from %(severity)s complaint %(ref)s.",
+                severity=severity_label, ref=rec.name))
+            rec.message_post(body=self.env._(
+                "Linked to recall %(recall)s raised automatically for %(severity)s severity.",
+                recall=recall.name, severity=severity_label))
 
-    def _pharma_recall_vals(self, company, product):
-        """Draft recall for these complaints on ``product``."""
-        causes = self.mapped('cause')
-        cause = max(set(causes), key=causes.count)
-        severity = self.mapped('classification')
-        recall_class = 'class_1' if 'critical' in severity \
-            else 'class_2' if 'major' in severity else 'class_3'
-        return {
-            'company_id': company.id,
-            'cause': cause,
+    def _pharma_recall_vals(self, recall_class):
+        """Draft recall values for a Major/Critical complaint."""
+        self.ensure_one()
+        severity_label = dict(self._fields['classification'].selection).get(
+            self.classification, self.classification)
+        vals = {
+            'company_id': self.company_id.id,
             'recall_class': recall_class,
+            'cause': False,
             'reason': self.env._(
-                "Repeated customer complaints on %(product)s: %(refs)s.",
-                product=product.display_name, refs=', '.join(self.mapped('name'))),
-            'batch_ids': [(0, 0, {'lot_id': lot.id}) for lot in self.lot_id],
+                "Customer complaint %(ref)s (%(severity)s): %(desc)s",
+                ref=self.name, severity=severity_label, desc=self.description or ''),
         }
+        if self.lot_id:
+            vals['batch_ids'] = [(0, 0, {'lot_id': self.lot_id.id})]
+        return vals

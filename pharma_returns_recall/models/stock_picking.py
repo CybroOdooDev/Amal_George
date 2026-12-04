@@ -23,8 +23,10 @@ from datetime import date
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
+from odoo.tools import float_compare
 from .complaint_stock import (
-    company_warehouse, picking_type, recalled_lots, release_location_for_product, transfer_lot,
+    DESTRUCTION_METHODS, company_warehouse, picking_type, recalled_lots,
+    release_location_for_product, transfer_lot,
 )
 
 
@@ -127,6 +129,57 @@ class StockPicking(models.Model):
         tracking=True,
         help='Quality deviation automatically opened when this return was validated.',
     )
+    pharma_destroyed = fields.Boolean(
+        string='Destroyed',
+        readonly=True,
+        copy=False,
+        tracking=True,
+        help='True once the rejected return stock has been destroyed to Inventory Loss.',
+    )
+    pharma_destruction_date = fields.Date(
+        string='Destruction Date',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    pharma_destruction_method = fields.Selection(
+        selection=DESTRUCTION_METHODS,
+        string='Destruction Method',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    pharma_destruction_witness_id = fields.Many2one(
+        comodel_name='res.users',
+        string='Destruction Witness',
+        readonly=True,
+        copy=False,
+        tracking=True,
+    )
+    pharma_destruction_certificate = fields.Binary(
+        string='Destruction Certificate',
+        attachment=True,
+        readonly=True,
+        copy=False,
+    )
+    pharma_destruction_certificate_filename = fields.Char(
+        string='Destruction Certificate Filename',
+        readonly=True,
+        copy=False,
+    )
+    pharma_destruction_picking_ids = fields.Many2many(
+        comodel_name='stock.picking',
+        relation='pharma_picking_destruction_rel',
+        column1='picking_id',
+        column2='destruction_picking_id',
+        string='Destruction Transfers',
+        readonly=True,
+        copy=False,
+    )
+    pharma_destruction_picking_count = fields.Integer(
+        string='Destruction Transfers Count',
+        compute='_compute_pharma_destruction_picking_count',
+    )
 
     def _get_returns_quarantine_location(self):
         """Return or auto-create the designated Returns Quarantine stock location."""
@@ -199,9 +252,12 @@ class StockPicking(models.Model):
         """Verify temperature logger attachment for cold-chain returned products."""
         self.ensure_one()
         for move in self.move_ids:
+            # Cold chain = the product's Storage Class is a cold-chain class;
+            # every product has a class (Ambient too), so having one is not enough.
+            storage_class = move.product_id.storage_category_id
             is_cold = (
-                getattr(move.product_id, 'storage_category_id', False)
-                or 'cold' in (move.product_id.name or '').lower()
+                storage_class.pharma_cold_chain if storage_class
+                else 'cold' in (move.product_id.name or '').lower()
             )
             if is_cold and not self.pharma_temperature_history_attachment:
                 raise ValidationError(self.env._(
@@ -267,7 +323,7 @@ class StockPicking(models.Model):
             for dest_loc, moves in moves_by_dest.items():
                 move_vals = [(0, 0, {
                     'product_id': move.product_id.id,
-                    'product_uom_qty': move.quantity,
+                    'product_uom_qty': move.uom_id._compute_quantity(move.quantity, move.product_id.uom_id),
                     'uom_id': move.product_id.uom_id.id,
                     'location_id': quarantine_loc.id,
                     'location_dest_id': dest_loc.id,
@@ -283,22 +339,40 @@ class StockPicking(models.Model):
                 })
                 transfer.sudo().action_confirm()
                 for m in transfer.move_ids:
-                    src_sml = self.move_line_ids.filtered(
-                        lambda l: l.product_id == m.product_id
-                    )[:1]
+                    src_smls = self.move_line_ids.filtered(
+                        lambda l: l.product_id == m.product_id and l.quantity > 0
+                    )
                     m.move_line_ids.unlink()
-                    self.env['stock.move.line'].sudo().create({
-                        'move_id': m.id,
-                        'picking_id': transfer.id,
-                        'product_id': m.product_id.id,
-                        'uom_id': m.product_id.uom_id.id,
-                        'lot_id': src_sml.lot_id.id if src_sml and src_sml.lot_id else False,
-                        'quantity': m.product_uom_qty,
-                        'picked': True,
-                        'location_id': quarantine_loc.id,
-                        'location_dest_id': dest_loc.id,
-                        'company_id': self.company_id.id,
-                    })
+                    if src_smls:
+                        for src_sml in src_smls:
+                            sml_qty = src_sml.uom_id._compute_quantity(
+                                src_sml.quantity, m.product_id.uom_id
+                            )
+                            self.env['stock.move.line'].sudo().create({
+                                'move_id': m.id,
+                                'picking_id': transfer.id,
+                                'product_id': m.product_id.id,
+                                'uom_id': m.product_id.uom_id.id,
+                                'lot_id': src_sml.lot_id.id if src_sml.lot_id else False,
+                                'quantity': sml_qty,
+                                'picked': True,
+                                'location_id': quarantine_loc.id,
+                                'location_dest_id': dest_loc.id,
+                                'company_id': self.company_id.id,
+                            })
+                    else:
+                        self.env['stock.move.line'].sudo().create({
+                            'move_id': m.id,
+                            'picking_id': transfer.id,
+                            'product_id': m.product_id.id,
+                            'uom_id': m.product_id.uom_id.id,
+                            'lot_id': False,
+                            'quantity': m.product_uom_qty,
+                            'picked': True,
+                            'location_id': quarantine_loc.id,
+                            'location_dest_id': dest_loc.id,
+                            'company_id': self.company_id.id,
+                        })
                     m.picked = True
                 transfer.sudo().with_context(pharma_qa_disposition=True)._action_done()
 
@@ -339,7 +413,7 @@ class StockPicking(models.Model):
                     reserving._do_unreserve()
                 # Only what is still in quarantine (part may have left already).
                 on_hand = Quant._get_available_quantity(
-       Okay             line.product_id, line.location_dest_id, lot_id=line.lot_id, strict=True)
+                    line.product_id, line.location_dest_id, lot_id=line.lot_id, strict=True)
                 quantity = min(line.uom_id._compute_quantity(line.quantity, line.product_id.uom_id),
                                max(0.0, on_hand))
                 if quantity > 0:
@@ -351,13 +425,86 @@ class StockPicking(models.Model):
                     )._action_assign()
             picking.write({
                 'pharma_qa_decision': 'dispose',
-                'pharma_qa_decision': 'dispose',
                 'pharma_qa_user_id': self.env.user.id,
                 'pharma_qa_decision_date': fields.Datetime.now(),
             })
             picking.message_post(body=self.env._(
                 "QA Decision: returned stock moved to %(location)s by %(user)s.",
                 location=disposal.display_name, user=self.env.user.name))
+
+    @api.depends('pharma_destruction_picking_ids')
+    def _compute_pharma_destruction_picking_count(self):
+        for picking in self:
+            picking.pharma_destruction_picking_count = len(picking.pharma_destruction_picking_ids)
+
+    def action_view_pharma_destruction_pickings(self):
+        """Open the destruction transfer(s) created for this return."""
+        self.ensure_one()
+        pickings = self.pharma_destruction_picking_ids
+        action = {
+            'type': 'ir.actions.act_window',
+            'name': self.env._('Destruction Transfers'),
+            'res_model': 'stock.picking',
+            'view_mode': 'list,form',
+            'domain': [('id', 'in', pickings.ids)],
+        }
+        if len(pickings) == 1:
+            action.update({'view_mode': 'form', 'res_id': pickings.id})
+        return action
+
+    def action_open_destruction_wizard(self):
+        """Open the Destruction wizard pre-populated with disposed lots from this return."""
+        self.ensure_one()
+        self._check_pharma_qa_role(self.env._(
+            "Only QA can initiate controlled pharmaceutical destruction."
+        ))
+        if not self.return_id or self.pharma_qa_decision != 'dispose':
+            raise UserError(self.env._(
+                "Destruction applies only to rejected sales return transfers."
+            ))
+        if self.pharma_destroyed:
+            raise UserError(self.env._(
+                "Return %s has already been destroyed.", self.name
+            ))
+        warehouse = company_warehouse(self.env, self.company_id, self)
+        disposal = warehouse.sudo()._get_or_create_dispose_location()
+        Quant = self.env['stock.quant'].sudo()
+        qty_by_lot = {}
+        for line in self.move_line_ids.filtered(lambda l: l.quantity and l.lot_id):
+            qty = line.uom_id._compute_quantity(line.quantity, line.product_id.uom_id)
+            qty_by_lot[line.lot_id] = qty_by_lot.get(line.lot_id, 0.0) + qty
+        wizard_lines = []
+        for lot, returned_qty in qty_by_lot.items():
+            on_hand = Quant._get_available_quantity(
+                lot.product_id, disposal, lot_id=lot, strict=True,
+            )
+            avail = min(returned_qty, max(0.0, on_hand))
+            if avail > 0:
+                wizard_lines.append((0, 0, {
+                    'product_id': lot.product_id.id,
+                    'lot_id': lot.id,
+                    'location_id': disposal.id,
+                    'available_qty': avail,
+                    'quantity': avail,
+                }))
+        if not wizard_lines:
+            raise UserError(self.env._(
+                "No disposed stock of return %s remains available in %s.",
+                self.name, disposal.display_name,
+            ))
+        wizard = self.env['pharma.destruction.wizard'].create({
+            'picking_id': self.id,
+            'company_id': self.company_id.id,
+            'line_ids': wizard_lines,
+        })
+        return {
+            'type': 'ir.actions.act_window',
+            'name': self.env._('Controlled Destruction'),
+            'res_model': 'pharma.destruction.wizard',
+            'res_id': wizard.id,
+            'view_mode': 'form',
+            'target': 'new',
+        }
 
     def _pharma_create_credit_note(self):
         """A customer return of invoiced goods is credited: one credit note
@@ -414,12 +561,18 @@ class StockPicking(models.Model):
             return []
         ret_by_origin = {}
         for ret in done_returns:
-            qty = sum(ret.move_ids.filtered(lambda m: m.state == 'done').mapped('quantity'))
+            qty = sum(
+                m.uom_id._compute_quantity(m.quantity, m.product_id.uom_id)
+                for m in ret.move_ids.filtered(lambda m: m.state == 'done')
+            )
             ret_by_origin[ret.return_id.id] = ret_by_origin.get(ret.return_id.id, 0.0) + qty
         fully_returned = []
         for pick in outgoing.filtered(lambda p: p.id in ret_by_origin):
-            delivered = sum(pick.move_ids.filtered(lambda m: m.state == 'done').mapped('quantity'))
-            if delivered > 0.0 and ret_by_origin[pick.id] >= delivered:
+            delivered = sum(
+                m.uom_id._compute_quantity(m.quantity, m.product_id.uom_id)
+                for m in pick.move_ids.filtered(lambda m: m.state == 'done')
+            )
+            if delivered > 0.0 and float_compare(ret_by_origin[pick.id], delivered, precision_digits=4) >= 0:
                 fully_returned.append(pick.id)
         return fully_returned
 

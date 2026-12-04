@@ -11,4 +11,4 @@ from . import pharma_complaint
 from . import pharma_recall
 from . import pharma_recall_batch
 from . import pharma_recall_customer
-
+from . import pharma_returns_demo

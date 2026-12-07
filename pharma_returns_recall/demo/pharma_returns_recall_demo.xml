@@ -7,10 +7,7 @@
            into Returns Quarantine with its sales-return deviation open for the
            QA decision and its credit note;
          - a transport-damage complaint on Amoxicillin, In Review: QA can Process Stock;
-         - a customer-specific complaint on Chloramphenicol eye drops, New;
-         - a transport recall of the delivered mRNA vaccine (frozen shipper
-           warmed up on the way), Initiated: the batch stays released in our
-           warehouse; send the notifications and run the recovery.
+         - a customer-specific complaint on Chloramphenicol eye drops, New.
          Loaded by pharma.returns.demo as the administrator, with the normal buttons. -->
     <data noupdate="1">
         <record id="demo_location_returns_quarantine" model="stock.location">

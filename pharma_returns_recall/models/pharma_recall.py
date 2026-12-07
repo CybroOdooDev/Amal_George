@@ -32,7 +32,7 @@ from .complaint_stock import (
     coa_check_verdict, company_warehouse, lot_qty_in,
     move_internal_lot_stock, move_returned_stock, picking_type, recalled_location,
     recalled_location_for_lot, release_location, reserve_sample_issues,
-    retention_check_issues, return_to_origin, transfer_lot)
+    retention_check_issues, return_lot_from_deliveries, return_to_origin, transfer_lot)
 
 _verdict_write = ContextVar('pharma_recall_verdict_write', default=False)
 
@@ -335,7 +335,8 @@ class PharmaRecall(models.Model):
             lambda c: not c.notified_date and c.acknowledgement_status != 'already_reconciled')
 
     @api.depends('cause', 'state', 'withdrawal_id', 'retention_verdict',
-                 'retention_check_line_ids.status',
+                 'retention_check_line_ids.status', 'retention_check_line_ids.lot_id',
+                 'batch_ids.withdrawal_id', 'batch_ids.retention_verdict',
                  'batch_ids.lot_id.lot_status', 'batch_ids.lot_id.retention_sample_ids.state',
                  'batch_ids.lot_id.retention_sample_ids.remaining_qty')
     def _compute_retention_steps(self):
@@ -455,13 +456,15 @@ class PharmaRecall(models.Model):
             partner = sml.picking_id.partner_id
             if partner:
                 key = (partner.id, sml.lot_id.id)
-                customer_map[key] = customer_map.get(key, 0.0) + (sml.quantity or 0.0)
+                qty = sml.uom_id._compute_quantity(sml.quantity or 0.0, sml.product_id.uom_id)
+                customer_map[key] = customer_map.get(key, 0.0) + qty
         if not customer_map:
             return {}
 
         # Quantities reconciled in earlier closed recalls: recovered, or
         # unaccounted with an explanation.
         prior_reconciled_map = {}
+        closed_recall_picking_lots = set()
         for prl in self.env['pharma.recall.customer'].sudo().search([
             ('recall_id.state', '=', 'closed'),
             ('recall_id', 'not in', self.ids),
@@ -472,18 +475,24 @@ class PharmaRecall(models.Model):
             if prl.unaccounted_explanation:
                 reconciled_amount += prl.unaccounted_qty or 0.0
             prior_reconciled_map[key] = prior_reconciled_map.get(key, 0.0) + reconciled_amount
+            for pick in (prl.recall_id.return_picking_ids | prl.recovery_picking_id):
+                closed_recall_picking_lots.add((pick.id, prl.lot_id.id))
 
         # Done customer returns come off the delivered quantity.
+        # Exclude pickings already accounted for in closed prior recalls.
         for prt in MoveLine.search([
             ('lot_id', 'in', lots.ids),
             ('state', '=', 'done'),
             ('location_id.usage', '=', 'customer'),
             ('location_dest_id.usage', '!=', 'customer'),
         ]):
+            if (prt.picking_id.id, prt.lot_id.id) in closed_recall_picking_lots:
+                continue
             partner = prt.picking_id.partner_id
             key = partner and (partner.id, prt.lot_id.id)
             if key in customer_map:
-                customer_map[key] = max(0.0, customer_map[key] - (prt.quantity or 0.0))
+                qty = prt.uom_id._compute_quantity(prt.quantity or 0.0, prt.product_id.uom_id)
+                customer_map[key] = max(0.0, customer_map[key] - qty)
 
         lines = {}
         for (partner_id, lot_id), gross_qty in customer_map.items():
@@ -539,7 +548,7 @@ class PharmaRecall(models.Model):
                     if any(line[f] != v for f, v in quantities.items()):
                         commands.append((1, line.id, quantities))
             if commands:
-                rec.write({'customer_ids': commands})
+                rec.sudo().write({'customer_ids': commands})
             if added:
                 rec.message_post(body=self.env._(
                     "Customer traceability: %d customer line(s) added from the delivery "
@@ -632,7 +641,7 @@ class PharmaRecall(models.Model):
         if not self.batch_ids:
             raise UserError(self.env._(
                 "Specify at least one batch in scope before the evaluation."))
-        if not self.withdrawal_id:
+        if self.batch_ids.filtered(lambda b: b.lot_id and not b.withdrawal_id):
             self._pharma_withdraw_reserve_sample()
         self.state = 'under_evaluation'
         self.message_post(body=self.env._(
@@ -687,7 +696,22 @@ class PharmaRecall(models.Model):
         # Customer distribution from the delivery history (adds missing lines).
         self._pharma_populate_customer_list()
 
-        for batch_line in self.batch_ids:
+        target_batches = self.batch_ids
+        if self.cause == 'manufacturing_defect':
+            not_genuine_lots = self.batch_ids.filtered(
+                lambda b: b.retention_verdict == 'not_genuine'
+            ).lot_id
+            if not_genuine_lots:
+                self.customer_ids.filtered(
+                    lambda c: c.lot_id in not_genuine_lots and c._pharma_untouched()
+                ).unlink()
+            target_batches = self.batch_ids.filtered(
+                lambda b: b.retention_verdict != 'not_genuine'
+            )
+
+        for batch_line in target_batches:
+            if batch_line.lot_id.lot_status != 'recalled' and not batch_line.previous_lot_status:
+                batch_line.sudo().previous_lot_status = batch_line.lot_id.lot_status
             batch_line.lot_id.sudo().action_recall_lot()
         self.state = 'initiated'
         self.message_post(body=self.env._(
@@ -804,7 +828,6 @@ class PharmaRecall(models.Model):
         """Recall: bring the recovered quantities (and, for a manufacturing
         defect, our own stock of the batches) into the recall location, check
         it holds them and open the deviation that decides their fate."""
-        customer_loc = self.env.ref('stock.stock_location_customers')
         for rec in self:
             if rec.state != 'recovery':
                 raise UserError(self.env._(
@@ -831,11 +854,13 @@ class PharmaRecall(models.Model):
                     cust_recall_loc = rec._pharma_recall_location(cust.lot_id)
                     from_customer = cust.recovered_qty - cust.returned_qty
                     if float_compare(from_customer, 0.0, precision_digits=4) > 0:
-                        picking = transfer_lot(
-                            env, cust.lot_id, from_customer, customer_loc, cust_recall_loc,
-                            in_type, rec.name, partner=cust.partner_id)
-                        cust.recovery_picking_id = picking
-                        created |= picking
+                        ret_pickings, all_pickings = return_lot_from_deliveries(
+                            env, cust.lot_id, cust.partner_id, from_customer,
+                            cust_recall_loc, in_type, rec.name)
+                        if ret_pickings:
+                            rec.return_picking_ids = [(4, p.id) for p in ret_pickings]
+                        cust.recovery_picking_id = all_pickings[:1]
+                        created |= all_pickings
                         used_locs.add(cust_recall_loc.display_name)
                     # Returned goods are moved with their customer (also for a
                     # manufacturing defect, before our own stock): on release
@@ -848,8 +873,10 @@ class PharmaRecall(models.Model):
                         if pickings:
                             used_locs.add(cust_recall_loc.display_name)
 
-            # 2. Manufacturing defect: our own stock of the batches too.
-            lots = rec.batch_ids.lot_id
+            # 2. Manufacturing defect: our own stock of the genuine batches too.
+            lots = rec.batch_ids.filtered(
+                lambda b: b.retention_verdict != 'not_genuine'
+            ).lot_id
             if rec.cause == 'manufacturing_defect':
                 for lot in lots:
                     lot_recall_loc = rec._pharma_recall_location(lot)
@@ -934,11 +961,7 @@ class PharmaRecall(models.Model):
             created = self.env['stock.picking']
             lots = rec.batch_ids.lot_id
             if deviation.disposition == 'release':
-                others = self.search([('id', '!=', rec.id), ('state', 'in', ACTIVE_STATES),
-                                      ('batch_ids.lot_id', 'in', lots.ids)])
-                for lot in lots:
-                    if lot.lot_status == 'recalled' and lot not in others.batch_ids.lot_id:
-                        lot.sudo().write({'lot_status': 'released'})
+                rec._pharma_restore_batch_lot_statuses()
                 created |= rec._pharma_return_held_stock(int_type, origin, warehouse)
                 where = self.env._("back to the locations it came from")
             else:
@@ -1044,8 +1067,23 @@ class PharmaRecall(models.Model):
             'target': 'new',
         }
 
+    def _pharma_restore_batch_lot_statuses(self):
+        """Restore each batch's pre-recall lot_status unless held by another active recall."""
+        self.ensure_one()
+        lots = self.batch_ids.lot_id
+        others = self.search([
+            ('id', '!=', self.id),
+            ('state', 'in', ACTIVE_STATES),
+            ('batch_ids.lot_id', 'in', lots.ids),
+        ])
+        other_lots = others.batch_ids.lot_id
+        for batch_line in self.batch_ids:
+            lot = batch_line.lot_id
+            if lot.lot_status == 'recalled' and lot not in other_lots:
+                lot.sudo().write({'lot_status': batch_line.previous_lot_status or 'released'})
+
     def action_cancel(self):
-        """Recall created by mistake: cancelled, its batches Released again."""
+        """Recall created by mistake: cancelled, its batches restored to prior status."""
         self._check_pharma_group(QA_GROUP, self.env._(
             "Only QA can cancel a product recall."))
         for rec in self:
@@ -1053,18 +1091,27 @@ class PharmaRecall(models.Model):
                 raise UserError(self.env._(
                     "A recall can be cancelled only before the Recovery stage."))
             if rec.state == 'initiated':
-                lots = rec.batch_ids.lot_id
-                others = self.search([('id', '!=', rec.id), ('state', 'in', ACTIVE_STATES),
-                                      ('batch_ids.lot_id', 'in', lots.ids)])
-                lots.filtered(
-                    lambda l: l.lot_status == 'recalled' and l not in others.batch_ids.lot_id
-                ).sudo().write({'lot_status': 'released'})
+                rec._pharma_restore_batch_lot_statuses()
             rec.state = 'cancelled'
             rec.message_post(body=self.env._("Recall cancelled by %s.", self.env.user.name))
         return True
 
     def _pharma_retention_issues(self):
         self.ensure_one()
+        if self.retention_verdict == 'genuine':
+            return []
+        if self.retention_verdict == 'not_genuine':
+            return [self.env._("The CoA check of the reserve sample passed: the defect is "
+                               "Not Genuine, nothing is moved.")]
+        missing_batches = self.batch_ids.filtered(lambda b: b.lot_id and not b.withdrawal_id)
+        if missing_batches:
+            issues = reserve_sample_issues(self.env, missing_batches.lot_id)
+            issues.append(self.env._(
+                "Click Start Evaluation: it withdraws the reserve sample and loads its "
+                "CoA parameters."))
+            issues.append(self.env._(
+                "Click Initiate Recall: the CoA check decides whether the batch is recalled."))
+            return issues
         return retention_check_issues(
             self.env, self.batch_ids.lot_id, self.withdrawal_id,
             self.retention_check_line_ids, self.retention_verdict, self.env._('the recall'),
@@ -1075,35 +1122,47 @@ class PharmaRecall(models.Model):
                 "CoA parameters."))
 
     def _pharma_load_coa_lines(self):
-        """CoA parameters of the sampled batch to re-test on the reserve sample."""
-        lot = self.withdrawal_id.sample_id.lot_id
-        vals = coa_check_line_vals(self.env, lot)
-        if vals:
-            self.sudo().retention_check_line_ids = [(0, 0, v) for v in vals]
-        else:
-            self.message_post(body=self.env._(
-                "Batch %s has no CoA results: add the parameters tested on the reserve "
-                "sample in the CoA Check.", lot.name))
-        return vals
+        """CoA parameters of each sampled batch to re-test on its reserve sample."""
+        loaded = []
+        for batch_line in self.batch_ids.filtered(lambda b: b.lot_id and b.withdrawal_id):
+            lot = batch_line.withdrawal_id.sample_id.lot_id or batch_line.lot_id
+            if self.retention_check_line_ids.filtered(lambda l: l.lot_id == lot and l.coa_line_id):
+                continue
+            vals = coa_check_line_vals(self.env, lot)
+            if vals:
+                for v in vals:
+                    v['lot_id'] = lot.id
+                self.sudo().retention_check_line_ids = [(0, 0, v) for v in vals]
+                loaded.extend(vals)
+            else:
+                self.message_post(body=self.env._(
+                    "Batch %s has no CoA results: add the parameters tested on the reserve "
+                    "sample in the CoA Check.", lot.name))
+        return loaded
 
     def action_load_coa_lines(self):
         self.ensure_one()
         self._check_pharma_group(
             'pharmaceutical_base.group_pharma_role_qa',
             self.env._("Only QA can run the CoA check."))
-        if not self.withdrawal_id:
+        if not self.batch_ids.filtered('withdrawal_id') and not self.withdrawal_id:
             raise UserError(self.env._("Withdraw the reserve sample first."))
-        if self.retention_verdict or self.retention_check_line_ids.filtered('coa_line_id'):
+        if self.retention_verdict:
             raise UserError(self.env._("The CoA parameters are already loaded."))
         if not self._pharma_load_coa_lines():
+            if self.retention_check_line_ids.filtered('coa_line_id'):
+                raise UserError(self.env._("The CoA parameters are already loaded."))
+            lot_names = ', '.join(
+                (self.batch_ids.lot_id or self.withdrawal_id.sample_id.lot_id).mapped('name')
+            )
             raise UserError(self.env._(
                 "Batch %s has no CoA results: add the parameters tested on the reserve "
-                "sample.", self.withdrawal_id.sample_id.lot_id.name))
+                "sample.", lot_names))
 
     def _pharma_record_coa_verdict(self):
-        """Recall of a manufacturing defect: QA's CoA check of the reserve sample
-        decides the verdict when Recall is clicked (any failed parameter is a
-        genuine defect)."""
+        """Recall of a manufacturing defect: QA's CoA check of each batch's
+        reserve sample decides the verdict per lot and overall when Recall is
+        clicked (any failed parameter is a genuine defect)."""
         self.ensure_one()
         if self.cause != 'manufacturing_defect' or self.retention_verdict:
             return
@@ -1117,7 +1176,18 @@ class PharmaRecall(models.Model):
             'pharmaceutical_base.group_pharma_role_qa',
             self.env._("Only QA can initiate the recall of a manufacturing defect: the "
                        "CoA check of the reserve sample decides it."))
-        verdict, failed = coa_check_verdict(self.env, self.retention_check_line_ids)
+        multi = len(self.batch_ids) > 1
+        all_failed = self.env['pharma.retention.check.line']
+        for batch_line in self.batch_ids:
+            lot_lines = self.retention_check_line_ids.filtered(
+                lambda l: l.lot_id == batch_line.lot_id or (not l.lot_id and not multi)
+            )
+            batch_verdict, failed = coa_check_verdict(self.env, lot_lines)
+            batch_line.sudo().retention_verdict = batch_verdict
+            all_failed |= failed
+        verdict = 'genuine' if any(
+            b.retention_verdict == 'genuine' for b in self.batch_ids
+        ) else 'not_genuine'
         token = _verdict_write.set(True)
         try:
             self.retention_verdict = verdict
@@ -1126,7 +1196,7 @@ class PharmaRecall(models.Model):
         self.message_post(body=self.env._(
             "CoA check of the reserve sample: %(verdict)s (%(failed)s parameter(s) out of "
             "specification). %(summary)s",
-            verdict=dict(RETENTION_VERDICTS)[verdict], failed=len(failed),
+            verdict=dict(RETENTION_VERDICTS)[verdict], failed=len(all_failed),
             summary=coa_check_summary(self.env, self.retention_check_line_ids)))
 
     def action_view_complaints(self):
@@ -1155,31 +1225,45 @@ class PharmaRecall(models.Model):
         return action
 
     def _pharma_withdraw_reserve_sample(self):
-        """Withdraw the retention reserve sample (purpose Recall) and load the
-        CoA parameters of its batch."""
+        """Withdraw one retention reserve sample (purpose Recall) per batch in
+        scope and load the CoA parameters of each batch."""
         self.ensure_one()
-        lots = self.batch_ids.mapped('lot_id')
-        samples = self.env['pharma.retention.sample'].search([
-            ('lot_id', 'in', lots.ids),
-            ('state', '=', 'retained'),
-        ], limit=1)
-        if not samples:
-            raise UserError('\n'.join(reserve_sample_issues(self.env, lots)))
-        withdrawal = self.env['pharma.retention.withdrawal'].sudo().create({
-            'sample_id': samples.id,
-            'purpose': 'recall',
-            'quantity': 1.0,
-            'date': fields.Date.today(),
-            'reason': self.env._("Withdrawn for Product Recall %s investigation.", self.name),
-            'reference': self.name,
-            'owner_id': self.env.user.id,
-        })
-        self.withdrawal_id = withdrawal
-        self.message_post(body=self.env._(
-            'Retention sample withdrawn from %s for recall retesting.', samples.name
-        ))
+        pending_batches = self.batch_ids.filtered(lambda b: b.lot_id and not b.withdrawal_id)
+        if not pending_batches:
+            return self.withdrawal_id
+        issues = reserve_sample_issues(self.env, pending_batches.mapped('lot_id'))
+        if issues:
+            raise UserError('\n'.join(issues))
+        withdrawals = self.env['pharma.retention.withdrawal']
+        Sample = self.env['pharma.retention.sample']
+        Withdrawal = self.env['pharma.retention.withdrawal'].sudo()
+        for batch_line in pending_batches:
+            sample = Sample.search([
+                ('lot_id', '=', batch_line.lot_id.id),
+                ('state', '=', 'retained'),
+                ('remaining_qty', '>', 0),
+            ], limit=1)
+            withdrawal = Withdrawal.create({
+                'sample_id': sample.id,
+                'purpose': 'recall',
+                'quantity': 1.0,
+                'date': fields.Date.today(),
+                'reason': self.env._(
+                    "Withdrawn for Product Recall %s investigation (Batch %s).",
+                    self.name, batch_line.lot_id.name,
+                ),
+                'reference': self.name,
+                'owner_id': self.env.user.id,
+            })
+            batch_line.sudo().withdrawal_id = withdrawal
+            withdrawals |= withdrawal
+            self.message_post(body=self.env._(
+                'Retention sample withdrawn from %s for recall retesting.', sample.name
+            ))
+        if not self.withdrawal_id and self.batch_ids[:1].withdrawal_id:
+            self.withdrawal_id = self.batch_ids[:1].withdrawal_id
         self._pharma_load_coa_lines()
-        return withdrawal
+        return withdrawals[:1]
 
     def action_view_stock_moves(self):
         """Open the move lines (Moves History) of every recall transfer."""
@@ -1206,15 +1290,23 @@ class PharmaRecall(models.Model):
         }
 
     def action_view_withdrawal(self):
-        """Open the linked retention withdrawal record."""
+        """Open the linked retention withdrawal record(s)."""
         self.ensure_one()
-        if not self.withdrawal_id:
+        withdrawals = self.batch_ids.withdrawal_id | self.withdrawal_id
+        if not withdrawals:
             return False
-        return {
+        action = {
             'type': 'ir.actions.act_window',
-            'name': self.env._('Sample Withdrawal'),
+            'name': self.env._('Sample Withdrawals'),
             'res_model': 'pharma.retention.withdrawal',
-            'res_id': self.withdrawal_id.id,
-            'view_mode': 'form',
+            'view_mode': 'list,form',
+            'domain': [('id', 'in', withdrawals.ids)],
         }
+        if len(withdrawals) == 1:
+            action.update({
+                'name': self.env._('Sample Withdrawal'),
+                'view_mode': 'form',
+                'res_id': withdrawals.id,
+            })
+        return action
 

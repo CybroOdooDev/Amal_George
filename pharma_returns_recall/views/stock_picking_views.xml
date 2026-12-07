@@ -9,7 +9,7 @@
                 <field name="pharma_destroyed" invisible="1"/>
                 <button name="action_open_destruction_wizard" string="Destruction" type="object"
                         class="btn-danger" groups="pharmaceutical_base.group_pharma_role_qa"
-                        invisible="not return_id or pharma_qa_decision != 'dispose' or pharma_destroyed"/>
+                        invisible="not return_id or picking_type_code != 'incoming' or pharma_qa_decision != 'dispose' or pharma_destroyed"/>
             </xpath>
             <xpath expr="//div[@name='button_box']" position="inside">
                 <button name="action_view_pharma_credit_note" type="object"
@@ -33,7 +33,7 @@
                 </button>
             </xpath>
             <xpath expr="//notebook" position="inside">
-                <page string="Pharma Return QA" name="pharma_return_qa" invisible="not return_id">
+                <page string="Pharma Return QA" name="pharma_return_qa" invisible="not return_id or picking_type_code != 'incoming'">
                     <group>
                         <group string="QA Disposition">
                             <field name="pharma_qa_decision" readonly="1"/>

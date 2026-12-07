@@ -65,6 +65,27 @@ class PharmaRecallBatch(models.Model):
         compute='_compute_batch_quantities',
         help='Total quantity of this batch shipped and delivered to customers.',
     )
+    withdrawal_id = fields.Many2one(
+        comodel_name='pharma.retention.withdrawal',
+        string='Sample Withdrawal',
+        readonly=True,
+        copy=False,
+        ondelete='set null',
+        help='Reserve sample withdrawn for this batch during recall evaluation.',
+    )
+    retention_verdict = fields.Selection(
+        selection=[('genuine', 'Genuine'), ('not_genuine', 'Not Genuine')],
+        string='CoA Verdict',
+        readonly=True,
+        copy=False,
+        help='CoA re-test verdict on the reserve sample of this batch.',
+    )
+    previous_lot_status = fields.Char(
+        string='Previous Lot Status',
+        readonly=True,
+        copy=False,
+        help='Lot status before this recall was initiated, restored on cancel or release.',
+    )
 
     @api.depends('lot_id')
     def _compute_batch_quantities(self):

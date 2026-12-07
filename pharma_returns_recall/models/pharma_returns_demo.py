@@ -41,7 +41,7 @@ class PharmaReturnsDemo(models.AbstractModel):
         ref = self.env.ref
         shipment = ref('pharma_dispatch.demo_shipment_harbor', raise_if_not_found=False)
         if not shipment or shipment.state != 'delivered' \
-                or ref('pharma_returns_recall.demo_recall_mrna', raise_if_not_found=False):
+                or ref('pharma_returns_recall.demo_return_harbor_paracetamol', raise_if_not_found=False):
             return
         env = self.with_user(ref('base.user_admin')).with_context(skip_sms=True).env
         demo = self.with_env(env)
@@ -89,20 +89,6 @@ class PharmaReturnsDemo(models.AbstractModel):
                            'Chloramphenicol eye drop bottles came loose when opened.',
         })
 
-        # The frozen shipper warmed up on the way: recall the delivered mRNA vaccine.
-        picking, lot = demo._delivered(pickings, DIST + 'demo_so_harbor_all4_a',
-                                       DIST + 'demo_product_mrna', 1)
-        recall = env['pharma.recall'].create({
-            'cause': 'other',
-            'other_cause': 'Cold-chain excursion during transit',
-            'recall_class': 'class_2',
-            'reason': 'The data logger of the frozen shipper delivered to Harbor Clinic '
-                      'Pharmacy read -11 °C for 2 hours on the way (limit -15 °C): the '
-                      'delivered vials cannot be used.',
-            'batch_ids': [Command.create({'lot_id': lot.id})],
-        })
-        recall.action_initiate()
-
         self.env['ir.model.data']._update_xmlids([
             {'xml_id': 'pharma_returns_recall.demo_return_harbor_paracetamol',
              'record': sales_return, 'noupdate': True},
@@ -110,8 +96,6 @@ class PharmaReturnsDemo(models.AbstractModel):
              'record': transport, 'noupdate': True},
             {'xml_id': 'pharma_returns_recall.demo_complaint_other',
              'record': other, 'noupdate': True},
-            {'xml_id': 'pharma_returns_recall.demo_recall_mrna',
-             'record': recall, 'noupdate': True},
         ])
 
     def _delivered(self, pickings, order_xmlid, product_xmlid, qty):

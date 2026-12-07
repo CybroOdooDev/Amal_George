@@ -21,7 +21,6 @@
 #############################################################################
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tools import float_compare
 from ..models.complaint_stock import DESTRUCTION_METHODS, company_warehouse, picking_type, transfer_lot
 
 
@@ -98,13 +97,13 @@ class PharmaDestructionWizard(models.TransientModel):
         if not self.certificate:
             raise ValidationError(self.env._("Attach the Destruction Certificate before confirming."))
         lines_to_destroy = self.line_ids.filtered(
-            lambda l: float_compare(l.quantity, 0.0, precision_rounding=l.uom_id.rounding) > 0
+            lambda l: l.uom_id.compare(l.quantity, 0.0) > 0
         )
         if not lines_to_destroy:
             raise ValidationError(self.env._("Specify a positive quantity to destroy on at least one line."))
 
         for line in lines_to_destroy:
-            if float_compare(line.quantity, line.available_qty, precision_rounding=line.uom_id.rounding) > 0:
+            if line.uom_id.compare(line.quantity, line.available_qty) > 0:
                 raise ValidationError(self.env._(
                     "Cannot destroy %(qty)s of batch %(lot)s: only %(avail)s available in %(loc)s.",
                     qty=line.quantity, lot=line.lot_id.name,
@@ -129,10 +128,9 @@ class PharmaDestructionWizard(models.TransientModel):
 
         Quant = self.env['stock.quant'].sudo()
         fully_destroyed = all(
-            float_compare(
+            l.uom_id.compare(
                 Quant._get_available_quantity(l.product_id, disposal, lot_id=l.lot_id, strict=True),
                 0.0,
-                precision_rounding=l.uom_id.rounding,
             ) <= 0
             for l in self.line_ids
         )

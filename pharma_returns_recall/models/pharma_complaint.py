@@ -26,6 +26,7 @@ from odoo.exceptions import UserError, ValidationError
 
 from .complaint_stock import (
     DISPOSED_RECALL_DOMAIN, internal_write, is_internal_write, recalled_lots)
+from .pharma_recall import DONE_STATES
 
 _logger = logging.getLogger(__name__)
 
@@ -479,6 +480,11 @@ class PharmaComplaint(models.Model):
     def action_send_reply(self):
         """Record customer reply communication, queue email, and update state."""
         for rec in self:
+            if rec.state == 'new':
+                raise UserError(self.env._(
+                    "Complaint %s must be reviewed (Start Review) before sending a reply.",
+                    rec.name,
+                ))
             if rec.state == 'closed':
                 raise UserError(self.env._("Cannot send a reply on a closed complaint."))
             if not rec.reply_text:
@@ -494,8 +500,20 @@ class PharmaComplaint(models.Model):
     def action_close(self):
         """Close complaint, enforcing regulatory closure gate and recording reply email."""
         for rec in self:
+            if rec.state == 'new':
+                raise UserError(self.env._(
+                    "Complaint %s must be reviewed (Start Review) before it can be closed.",
+                    rec.name,
+                ))
             if rec.state == 'closed':
                 raise UserError(self.env._("Complaint %s is already closed.", rec.name))
+            if rec.recall_id and rec.recall_id.state not in DONE_STATES:
+                raise UserError(self.env._(
+                    "Complaint %(complaint)s cannot be closed while its linked recall "
+                    "%(recall)s is still open.",
+                    complaint=rec.name,
+                    recall=rec.recall_id.name,
+                ))
             if not rec.reply_text:
                 raise ValidationError(self.env._(
                     "A complaint reply must be recorded before closure."
@@ -542,12 +560,29 @@ class PharmaComplaint(models.Model):
             recall_class = severity_to_class.get(rec.classification)
             if not recall_class:
                 continue
+            severity_label = dict(rec._fields['classification'].selection).get(
+                rec.classification, rec.classification)
+            existing = Recall.search([
+                ('company_id', '=', rec.company_id.id),
+                ('state', 'not in', DONE_STATES),
+                ('batch_ids.lot_id', '=', rec.lot_id.id),
+            ], order='id desc', limit=1) if rec.lot_id else Recall
+            if existing:
+                with internal_write():
+                    rec.recall_id = existing
+                if recall_class == 'class_1' and existing.recall_class != 'class_1':
+                    existing.recall_class = 'class_1'
+                existing.message_post(body=self.env._(
+                    "Linked %(severity)s complaint %(ref)s to this open recall.",
+                    severity=severity_label, ref=rec.name))
+                rec.message_post(body=self.env._(
+                    "Linked to existing open recall %(recall)s for batch %(lot)s.",
+                    recall=existing.name, lot=rec.lot_id.display_name))
+                continue
             vals = rec._pharma_recall_vals(recall_class)
             recall = Recall.create(vals)
             with internal_write():
                 rec.recall_id = recall
-            severity_label = dict(rec._fields['classification'].selection).get(
-                rec.classification, rec.classification)
             recall.message_post(body=self.env._(
                 "Raised automatically from %(severity)s complaint %(ref)s.",
                 severity=severity_label, ref=rec.name))

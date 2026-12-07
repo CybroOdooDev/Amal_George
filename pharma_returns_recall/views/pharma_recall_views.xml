@@ -122,6 +122,8 @@
                                     <field name="product_id"/>
                                     <field name="total_produced_qty"/>
                                     <field name="total_delivered_qty"/>
+                                    <field name="withdrawal_id" optional="show" column_invisible="parent.cause != 'manufacturing_defect'"/>
+                                    <field name="retention_verdict" widget="badge" decoration-danger="retention_verdict == 'genuine'" decoration-success="retention_verdict == 'not_genuine'" column_invisible="parent.cause != 'manufacturing_defect'"/>
                                 </list>
                             </field>
                         </page>
@@ -154,6 +156,7 @@
                             <field name="retention_check_line_ids" readonly="retention_verdict or state != 'under_evaluation'">
                                 <list editable="bottom" decoration-danger="status == 'fail'" decoration-success="status == 'pass'" delete="0">
                                     <field name="coa_line_id" column_invisible="1"/>
+                                    <field name="lot_id" readonly="coa_line_id" optional="show"/>
                                     <field name="parameter" readonly="coa_line_id"/>
                                     <field name="expected_min" readonly="coa_line_id"/>
                                     <field name="expected_max" readonly="coa_line_id"/>

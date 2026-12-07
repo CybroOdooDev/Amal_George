@@ -30,7 +30,7 @@
                 <header>
                     <button name="action_investigate" string="Start Review" type="object" class="oe_highlight" invisible="state != 'new'"/>
                     <button name="action_send_reply" string="Record / Send Reply" type="object" class="oe_highlight" invisible="state != 'in_review'"/>
-                    <button name="action_close" string="Close Complaint" type="object" class="btn-success" invisible="state == 'closed'"/>
+                    <button name="action_close" string="Close Complaint" type="object" class="btn-success" invisible="state in ('new', 'closed')"/>
                     <field name="state" widget="statusbar" statusbar_visible="new,in_review,reply_sent,closed"/>
                 </header>
                 <sheet>

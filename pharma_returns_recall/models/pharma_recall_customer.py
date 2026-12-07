@@ -28,6 +28,7 @@ class PharmaRecallCustomer(models.Model):
     """Customer recipient line in a product recall for notification and reconciliation."""
     _name = 'pharma.recall.customer'
     _description = 'Pharma Recalled Customer Record'
+    _inherit = ['mail.thread']
 
     recall_id = fields.Many2one(
         comodel_name='pharma.recall',
@@ -58,6 +59,7 @@ class PharmaRecallCustomer(models.Model):
         required=True,
         readonly=True,
         default=0.0,
+        tracking=True,
         help='Net unreconciled quantity of the batch currently in market with this customer.',
     )
     gross_delivered_qty = fields.Float(
@@ -80,6 +82,7 @@ class PharmaRecallCustomer(models.Model):
     notified_date = fields.Datetime(
         string='Notified On',
         readonly=True,
+        tracking=True,
         help='Timestamp when the recall communication was dispatched to this customer.',
     )
     acknowledgement_status = fields.Selection(
@@ -93,6 +96,7 @@ class PharmaRecallCustomer(models.Model):
         default='pending',
         required=True,
         index=True,
+        tracking=True,
         help='Customer response status to the recall notification.',
     )
     acknowledgement_date = fields.Datetime(
@@ -104,6 +108,7 @@ class PharmaRecallCustomer(models.Model):
         string='Recovered Quantity',
         digits='Product Unit of Measure',
         default=0.0,
+        tracking=True,
         help='Quantity of stock successfully retrieved or returned by this customer.',
     )
     returned_qty = fields.Float(
@@ -112,6 +117,7 @@ class PharmaRecallCustomer(models.Model):
         readonly=True,
         default=0.0,
         copy=False,
+        tracking=True,
         help='Part of the Recovered Quantity received through return transfers '
              '(already in our warehouse).',
     )
@@ -120,10 +126,12 @@ class PharmaRecallCustomer(models.Model):
         digits='Product Unit of Measure',
         compute='_compute_unaccounted_qty',
         store=True,
+        tracking=True,
         help='Remaining delivered quantity not physically recovered (delivered minus recovered).',
     )
     unaccounted_explanation = fields.Text(
         string='Unaccounted Justification',
+        tracking=True,
         help=(
             'Mandatory written explanation for any quantity not physically retrieved '
             '(e.g. dispensed to patients, destroyed at pharmacy).'

@@ -125,6 +125,133 @@ def transfer_lot(env, lot, quantity, source, dest, ptype, origin, partner=None):
     return picking
 
 
+def return_lot_from_deliveries(env, lot, partner, quantity, dest, in_type, origin):
+    """Receive ``quantity`` of ``lot`` from ``partner`` as real return pickings
+    of the original deliveries (landing in ``dest``), falling back to
+    ``transfer_lot`` for any remainder with no unreturned delivery.
+    Returns ``(return_pickings, all_created_pickings)``."""
+    product = lot.product_id
+    prod_uom = product.uom_id
+    return_pickings = env['stock.picking']
+    all_pickings = env['stock.picking']
+    left = quantity
+
+    if partner:
+        out_smls = env['stock.move.line'].sudo().search([
+            ('lot_id', '=', lot.id),
+            ('state', '=', 'done'),
+            ('location_dest_id.usage', '=', 'customer'),
+            ('location_id.usage', '!=', 'customer'),
+            ('picking_id.partner_id', '=', partner.id),
+        ], order='date desc, id desc')
+        deliveries = env['stock.picking']
+        for sml in out_smls:
+            if sml.picking_id and sml.picking_id not in deliveries:
+                deliveries |= sml.picking_id
+        for delivery in deliveries:
+            if left <= 0:
+                break
+            delivered = sum(
+                sml.uom_id._compute_quantity(sml.quantity, prod_uom)
+                for sml in delivery.move_line_ids
+                if sml.lot_id == lot and sml.state == 'done'
+            )
+            already_returned = sum(
+                sml.uom_id._compute_quantity(sml.quantity, prod_uom)
+                for r in delivery.return_ids.filtered(lambda p: p.state == 'done')
+                for sml in r.move_line_ids
+                if sml.lot_id == lot and sml.state == 'done'
+            )
+            avail = max(0.0, delivered - already_returned)
+            take = min(left, avail)
+            if take <= 0:
+                continue
+            ret = delivery.sudo()._create_return()
+            other_moves = ret.move_ids.filtered(lambda m: m.product_id != product)
+            if other_moves:
+                other_moves.unlink()
+            if not ret.move_ids:
+                ret.unlink()
+                continue
+            ret.write({'location_dest_id': dest.id, 'origin': origin})
+            lot_moves = ret.move_ids.filtered(
+                lambda m: lot in m.origin_returned_move_id.move_line_ids.lot_id
+            )
+            if lot_moves:
+                (ret.move_ids - lot_moves).unlink()
+            move_alloc = []
+            rem = take
+            for m in ret.move_ids:
+                if rem <= 0:
+                    m.unlink()
+                    continue
+                orig_move = m.origin_returned_move_id
+                orig_smls = orig_move.move_line_ids.filtered(
+                    lambda l: l.lot_id == lot and l.state == 'done'
+                )
+                m_cap = m.uom_id._compute_quantity(m.product_uom_qty, prod_uom)
+                if orig_smls:
+                    lot_cap = sum(
+                        l.uom_id._compute_quantity(l.quantity, prod_uom) for l in orig_smls
+                    )
+                    orig_returned = sum(
+                        l.uom_id._compute_quantity(l.quantity, prod_uom)
+                        for rm in orig_move.returned_move_ids
+                        if rm.state == 'done'
+                        for l in rm.move_line_ids
+                        if l.lot_id == lot and l.state == 'done'
+                    )
+                    m_cap = min(m_cap, max(0.0, lot_cap - orig_returned))
+                if m_cap <= 0:
+                    m.unlink()
+                    continue
+                m_take = min(rem, m_cap)
+                move_vals = {
+                    'location_dest_id': dest.id,
+                    'uom_id': prod_uom.id,
+                    'product_uom_qty': m_take,
+                }
+                if 'to_refund' in m._fields:
+                    move_vals['to_refund'] = True
+                m.write(move_vals)
+                move_alloc.append((m, m_take))
+                rem -= m_take
+            if not move_alloc:
+                ret.unlink()
+                continue
+            ret.move_ids.filtered(lambda m: m.state == 'draft')._action_confirm(merge=False)
+            for m, m_take in move_alloc:
+                m.move_line_ids.unlink()
+                env['stock.move.line'].sudo().create({
+                    'move_id': m.id,
+                    'picking_id': ret.id,
+                    'product_id': product.id,
+                    'uom_id': prod_uom.id,
+                    'lot_id': lot.id,
+                    'quantity': m_take,
+                    'picked': True,
+                    'location_id': m.location_id.id,
+                    'location_dest_id': dest.id,
+                    'company_id': ret.company_id.id,
+                })
+                m.picked = True
+            ret.with_context(
+                pharma_qa_disposition=True,
+                pharma_recall_recovery_move=True,
+            )._action_done()
+            ret._pharma_create_credit_note()
+            return_pickings |= ret
+            all_pickings |= ret
+            left -= take
+
+    if left > 0:
+        customer_loc = env.ref('stock.stock_location_customers')
+        all_pickings |= transfer_lot(
+            env, lot, left, customer_loc, dest, in_type, origin, partner=partner
+        )
+    return return_pickings, all_pickings
+
+
 def move_internal_lot_stock(env, lot, dest, ptype, origin, source=None):
     """Moves every internal quantity of ``lot`` (only the one in ``source``
     and its sub-locations when given) to ``dest``. Stock reserved on

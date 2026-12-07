@@ -238,9 +238,18 @@ class StockPicking(models.Model):
                 vals['location_dest_id'] = quarantine_loc.id
         return vals
 
+    def _pharma_is_sales_return(self):
+        """True only for customer (sales) returns (incoming from a customer location)."""
+        self.ensure_one()
+        return bool(
+            self.return_id
+            and self.picking_type_code == 'incoming'
+            and self.location_id.usage == 'customer'
+        )
+
     def _pharma_return_to_quarantine(self):
         quarantine = self.company_id.pharma_returns_quarantine_location_id
-        return bool(self.return_id and quarantine
+        return bool(self._pharma_is_sales_return() and quarantine
                     and self.location_dest_id._child_of(quarantine))
 
     def _check_pharma_qa_role(self, error_msg):
@@ -272,7 +281,7 @@ class StockPicking(models.Model):
         self._check_pharma_qa_role(
             self.env._("Only QA can authorize restocking of returned pharmaceutical goods.")
         )
-        if not self.return_id or self.state != 'done':
+        if not self._pharma_is_sales_return() or self.state != 'done':
             raise UserError(self.env._("QA restock applies only to completed return transfers."))
         if self.pharma_recall_return:
             raise UserError(self.env._(
@@ -321,14 +330,20 @@ class StockPicking(models.Model):
                 raise UserError(self.env._(
                     "No internal transfer type exists for %s.", self.company_id.name))
             for dest_loc, moves in moves_by_dest.items():
+                qty_by_product = {}
+                for move in moves:
+                    prod = move.product_id
+                    qty_by_product[prod] = qty_by_product.get(prod, 0.0) + move.uom_id._compute_quantity(
+                        move.quantity, prod.uom_id
+                    )
                 move_vals = [(0, 0, {
-                    'product_id': move.product_id.id,
-                    'product_uom_qty': move.uom_id._compute_quantity(move.quantity, move.product_id.uom_id),
-                    'uom_id': move.product_id.uom_id.id,
+                    'product_id': prod.id,
+                    'product_uom_qty': qty,
+                    'uom_id': prod.uom_id.id,
                     'location_id': quarantine_loc.id,
                     'location_dest_id': dest_loc.id,
                     'company_id': self.company_id.id,
-                }) for move in moves]
+                }) for prod, qty in qty_by_product.items()]
                 transfer = self.env['stock.picking'].sudo().create({
                     'picking_type_id': int_picking_type.id,
                     'location_id': quarantine_loc.id,
@@ -392,7 +407,7 @@ class StockPicking(models.Model):
         """QA Reject (sales return deviation): what the return still holds in
         quarantine goes to the warehouse Disposal location."""
         for picking in self:
-            if not picking.return_id or picking.state != 'done':
+            if not picking._pharma_is_sales_return() or picking.state != 'done':
                 raise UserError(self.env._("Disposal applies only to completed return transfers."))
             if picking.pharma_qa_decision != 'pending':
                 raise UserError(self.env._("QA has already decided on return %s.", picking.name))
@@ -458,7 +473,7 @@ class StockPicking(models.Model):
         self._check_pharma_qa_role(self.env._(
             "Only QA can initiate controlled pharmaceutical destruction."
         ))
-        if not self.return_id or self.pharma_qa_decision != 'dispose':
+        if not self._pharma_is_sales_return() or self.pharma_qa_decision != 'dispose':
             raise UserError(self.env._(
                 "Destruction applies only to rejected sales return transfers."
             ))
@@ -515,7 +530,9 @@ class StockPicking(models.Model):
                     or picking.return_id.picking_type_code != 'outgoing':
                 continue
             lines = []
-            for move in picking.move_ids.filtered(lambda m: m.sale_line_id and m.quantity):
+            for move in picking.move_ids.filtered(
+                lambda m: m.sale_line_id and m.quantity and (m.to_refund if 'to_refund' in m._fields else True)
+            ):
                 sale_line = move.sale_line_id
                 quantity = min(
                     move.uom_id._compute_quantity(move.quantity, sale_line.product_uom_id),
@@ -635,10 +652,12 @@ class StockPicking(models.Model):
             ('recall_id.state', 'in', ('initiated', 'recovery')),
         ])
         for line in lines:
-            partner = line.picking_id.partner_id.commercial_partner_id
+            partner = line.picking_id.partner_id
+            if not partner:
+                continue
             targets = recall_lines.filtered(
                 lambda r: r.lot_id == line.lot_id
-                and r.partner_id.commercial_partner_id == partner)
+                and r.partner_id == partner)
             quantity = line.uom_id._compute_quantity(line.quantity, line.product_id.uom_id)
             for target in targets:
                 # A quantity already entered as recovered is not counted twice.
@@ -688,7 +707,7 @@ class StockPicking(models.Model):
         }
         type_labels = dict(self._fields['pharma_return_type'].selection)
         for picking in self:
-            if not picking.return_id or picking.state != 'done' or picking.pharma_deviation_id \
+            if not picking._pharma_is_sales_return() or picking.state != 'done' or picking.pharma_deviation_id \
                     or picking.pharma_recall_return:
                 continue
             lot = picking.move_line_ids.mapped('lot_id')[:1]
@@ -713,7 +732,7 @@ class StockPicking(models.Model):
     def button_validate(self):
         """Require return type/reason via wizard and log a deviation upon validation."""
         missing_reason_pickings = self.filtered(
-            lambda p: p.return_id
+            lambda p: p._pharma_is_sales_return()
             and (
                 not p.pharma_return_type
                 or not (p.pharma_return_reason and p.pharma_return_reason.strip())
@@ -734,7 +753,7 @@ class StockPicking(models.Model):
                 },
             }
         res = super().button_validate()
-        returns = self.filtered(lambda p: p.return_id and p.state == 'done')
+        returns = self.filtered(lambda p: p._pharma_is_sales_return() and p.state == 'done')
         returns.filtered(lambda p: not p.pharma_deviation_id)._create_return_deviation()
         returns._pharma_create_credit_note()
         return res

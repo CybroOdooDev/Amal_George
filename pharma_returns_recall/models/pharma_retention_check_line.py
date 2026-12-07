@@ -23,7 +23,7 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError
 
 # Taken from the batch CoA, never edited on the check.
-COA_FIELDS = {'coa_line_id', 'parameter', 'expected_min', 'expected_max', 'coa_value', 'uom'}
+COA_FIELDS = {'coa_line_id', 'lot_id', 'parameter', 'expected_min', 'expected_max', 'coa_value', 'uom'}
 OWNER_FIELDS = {'recall_id'}
 
 
@@ -36,6 +36,9 @@ class PharmaRetentionCheckLine(models.Model):
     recall_id = fields.Many2one(
         comodel_name='pharma.recall', string='Recall', index=True, ondelete='cascade',
         help='Recall whose manufacturing defect is checked.')
+    lot_id = fields.Many2one(
+        comodel_name='stock.lot', string='Batch / Lot', index=True, ondelete='restrict',
+        help='Batch or lot this CoA parameter belongs to.')
     coa_line_id = fields.Many2one(
         comodel_name='pharma.coa.line', string='CoA Result', readonly=True, ondelete='set null',
         help='Result on the Certificate of Analysis of the batch this parameter comes from.')
@@ -89,6 +92,15 @@ class PharmaRetentionCheckLine(models.Model):
                 vals['measured'] = True
             if vals.get('coa_line_id') and not self.env.su:
                 raise UserError(self.env._("CoA parameters are loaded with Load CoA Parameters."))
+            if not vals.get('lot_id'):
+                if vals.get('coa_line_id'):
+                    coa_lot = self.env['pharma.coa.line'].sudo().browse(vals['coa_line_id']).coa_id.lot_id
+                    if coa_lot:
+                        vals['lot_id'] = coa_lot.id
+                elif vals.get('recall_id'):
+                    batches = self.env['pharma.recall'].browse(vals['recall_id']).batch_ids
+                    if len(batches) == 1 and batches.lot_id:
+                        vals['lot_id'] = batches.lot_id.id
         lines = super().create(vals_list)
         lines._pharma_check_editable()
         return lines

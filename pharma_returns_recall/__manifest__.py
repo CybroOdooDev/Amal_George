@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
+#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -16,20 +16,27 @@
 #
 #    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
 #    (LGPL v3) along with this program.
-#    If not, see <http://www.gnu.org/licenses/>.
+#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 {
     'name': 'Pharmaceutical ERP — Returns, Complaints & Recall',
-    'version': '20.0.1.12.0',
+    'version': '20.0.1.16.0',
     'category': 'Manufacturing',
     'summary': (
         'Post-dispatch pharma operations: sales returns, '
         'complaints, and product recalls.'
     ),
-    'description': """Post-dispatch pharmaceutical governance: sales returns routed to returns quarantine with QA-approved
-restock or destruction, customer complaints with pharmacovigilance (ADR) escalation,
-and Class I/II/III product recalls with mock drill capability.""",
+    'description': """
+Pharmaceutical Returns, Complaints & Recall Management
+======================================================
+Post-dispatch pharmaceutical quality governance and reverse-logistics control:
+
+* **Sales Returns & QA Disposition:** Routes customer returns to Returns Quarantine with mandatory return reasons, cold-chain excursion and near-expiry checks, QA-gated restocking or controlled destruction, and `to_refund`-aware credit notes.
+* **Customer Complaints:** Tracks complaints by severity (Minor, Major, Critical), enforces QA review, and automatically initiates or attaches to open product recalls for Major/Critical defects.
+* **Product Recalls:** Manages Class I/II/III recalls with batch and customer traceability (with UoM conversion), retention sample CoA re-testing for manufacturing defects, delivery-linked recovery returns, reconciliation, and witnessed destruction with certificates.
+* **Compliance & Traceability:** Integrates with CAPA/Deviations and records a full GMP audit trail.
+    """,
     'author': 'Cybrosys Techno Solutions',
     'company': 'Cybrosys Techno Solutions',
     'maintainer': 'Cybrosys Techno Solutions',
@@ -51,6 +58,7 @@ and Class I/II/III product recalls with mock drill capability.""",
         'security/ir.access.csv',
         'data/pharma_sequence_data.xml',
         'data/stock_location_data.xml',
+        'data/pharma_returns_recall_data.xml',
         'data/mail_template_data.xml',
         'views/pharma_complaint_views.xml',
         'views/pharma_recall_views.xml',
@@ -62,11 +70,10 @@ and Class I/II/III product recalls with mock drill capability.""",
         'report/pharma_recall_report_templates.xml',
         'report/pharma_reports.xml',
     ],
-    'demo': [
-        'demo/pharma_returns_recall_demo.xml',
-    ],
-    'installable': True,
-    'application': False,
+    'images': ['static/description/banner.jpg'],
     'license': 'LGPL-3',
+    'installable': True,
+    'auto_install': False,
+    'application': False,
 }
 

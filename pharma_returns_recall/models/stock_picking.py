@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
+#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -16,7 +16,7 @@
 #
 #    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
 #    (LGPL v3) along with this program.
-#    If not, see <http://www.gnu.org/licenses/>.
+#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 from datetime import date
@@ -24,9 +24,10 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
 from odoo.tools import float_compare
+from odoo.addons.pharmaceutical_base.models.qa_disposition import qa_disposition
 from .complaint_stock import (
-    DESTRUCTION_METHODS, company_warehouse, picking_type, recalled_lots,
-    release_location_for_product, transfer_lot,
+    DESTRUCTION_METHODS, company_warehouse, is_recall_recovery_move, picking_type,
+    recalled_lots, release_location_for_product, transfer_lot,
 )
 
 
@@ -248,6 +249,7 @@ class StockPicking(models.Model):
         )
 
     def _pharma_return_to_quarantine(self):
+        """Return True if this picking is a sales return landing in Returns Quarantine."""
         quarantine = self.company_id.pharma_returns_quarantine_location_id
         return bool(self._pharma_is_sales_return() and quarantine
                     and self.location_dest_id._child_of(quarantine))
@@ -363,12 +365,16 @@ class StockPicking(models.Model):
                             sml_qty = src_sml.uom_id._compute_quantity(
                                 src_sml.quantity, m.product_id.uom_id
                             )
+                            pkg = src_sml.result_package_id or src_sml.package_id
                             self.env['stock.move.line'].sudo().create({
                                 'move_id': m.id,
                                 'picking_id': transfer.id,
                                 'product_id': m.product_id.id,
                                 'uom_id': m.product_id.uom_id.id,
                                 'lot_id': src_sml.lot_id.id if src_sml.lot_id else False,
+                                'package_id': pkg.id if pkg else False,
+                                'result_package_id': pkg.id if pkg else False,
+                                'owner_id': src_sml.owner_id.id if src_sml.owner_id else False,
                                 'quantity': sml_qty,
                                 'picked': True,
                                 'location_id': quarantine_loc.id,
@@ -389,7 +395,8 @@ class StockPicking(models.Model):
                             'company_id': self.company_id.id,
                         })
                     m.picked = True
-                transfer.sudo().with_context(pharma_qa_disposition=True)._action_done()
+                with qa_disposition():
+                    transfer.sudo()._action_done()
 
         self.write({
             'pharma_qa_decision': 'restock',
@@ -427,13 +434,30 @@ class StockPicking(models.Model):
                 if reserving:
                     reserving._do_unreserve()
                 # Only what is still in quarantine (part may have left already).
+                pkg = line.result_package_id or line.package_id
+                owner = line.owner_id
                 on_hand = Quant._get_available_quantity(
-                    line.product_id, line.location_dest_id, lot_id=line.lot_id, strict=True)
+                    line.product_id, line.location_dest_id, lot_id=line.lot_id,
+                    package_id=pkg, owner_id=owner, strict=True,
+                )
+                exact_match = on_hand > 0
+                if not exact_match:
+                    loc_quants = Quant.search([
+                        ('product_id', '=', line.product_id.id),
+                        ('lot_id', '=', line.lot_id.id),
+                        ('location_id', '=', line.location_dest_id.id),
+                        ('quantity', '>', 0),
+                    ])
+                    on_hand = sum(max(0.0, q.quantity - q.reserved_quantity) for q in loc_quants)
                 quantity = min(line.uom_id._compute_quantity(line.quantity, line.product_id.uom_id),
                                max(0.0, on_hand))
                 if quantity > 0:
-                    transfer_lot(self.env, line.lot_id, quantity, line.location_dest_id,
-                                 disposal, int_type, self.env._("QA Reject: %s", picking.name))
+                    transfer_lot(
+                        self.env, line.lot_id, quantity, line.location_dest_id,
+                        disposal, int_type, self.env._("QA Reject: %s", picking.name),
+                        package=pkg if exact_match else None,
+                        owner=owner if exact_match else None,
+                    )
                 if reserving:
                     reserving.filtered(
                         lambda m: m.state in ('confirmed', 'partially_available')
@@ -449,6 +473,7 @@ class StockPicking(models.Model):
 
     @api.depends('pharma_destruction_picking_ids')
     def _compute_pharma_destruction_picking_count(self):
+        """Compute the number of destruction pickings linked to this return."""
         for picking in self:
             picking.pharma_destruction_picking_count = len(picking.pharma_destruction_picking_ids)
 
@@ -490,9 +515,13 @@ class StockPicking(models.Model):
             qty_by_lot[line.lot_id] = qty_by_lot.get(line.lot_id, 0.0) + qty
         wizard_lines = []
         for lot, returned_qty in qty_by_lot.items():
-            on_hand = Quant._get_available_quantity(
-                lot.product_id, disposal, lot_id=lot, strict=True,
-            )
+            disposal_quants = Quant.search([
+                ('product_id', '=', lot.product_id.id),
+                ('lot_id', '=', lot.id),
+                ('location_id', '=', disposal.id),
+                ('quantity', '>', 0),
+            ])
+            on_hand = sum(max(0.0, q.quantity - q.reserved_quantity) for q in disposal_quants)
             avail = min(returned_qty, max(0.0, on_hand))
             if avail > 0:
                 wizard_lines.append((0, 0, {
@@ -555,6 +584,7 @@ class StockPicking(models.Model):
                 "Credit note %s created for the returned goods.", refund.display_name))
 
     def _compute_pharma_recall_return(self):
+        """Compute whether this picking is linked as a return picking on a recall."""
         linked = self.env['pharma.recall'].sudo().search(
             [('return_picking_ids', 'in', self.ids)]).return_picking_ids if self.ids else self.browse()
         for picking in self:
@@ -620,11 +650,13 @@ class StockPicking(models.Model):
             lambda p: p.move_line_ids.lot_id and not (p.move_line_ids.lot_id - lots))
 
     def _compute_pharma_in_recall(self):
+        """Compute whether this picking contains lots currently under an active recall."""
         recalled = self._pharma_recalled_pickings()
         for picking in self:
             picking.pharma_in_recall = picking in recalled
 
     def _search_pharma_in_recall(self, operator, value):
+        """Search domain helper for the pharma_in_recall boolean field."""
         if operator not in ('=', '!=') or not isinstance(value, bool):
             return NotImplemented
         ids = self._pharma_recalled_pickings().ids
@@ -632,6 +664,7 @@ class StockPicking(models.Model):
         return [('id', 'in' if positive else 'not in', ids)]
 
     def _action_done(self):
+        """Record recall recovery quantities after a picking is marked done."""
         result = super()._action_done()
         self.filtered(lambda p: p.state == 'done')._pharma_record_recall_recovery()
         return result
@@ -640,7 +673,7 @@ class StockPicking(models.Model):
         """Recalled batches coming back from a customer are recovered on
         the customer's line of every recall still in progress (not the
         recall's own transfer of the quantity already recovered)."""
-        if self.env.context.get('pharma_recall_recovery_move'):
+        if is_recall_recovery_move():
             return
         lines = self.move_line_ids.filtered(
             lambda l: l.quantity and l.lot_id.lot_status == 'recalled'
@@ -675,6 +708,7 @@ class StockPicking(models.Model):
                     partner=target.partner_id.display_name, picking=line.picking_id.name))
 
     def action_view_pharma_credit_note(self):
+        """Open the credit note form view linked to this return picking."""
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',

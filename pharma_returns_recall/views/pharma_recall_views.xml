@@ -10,7 +10,7 @@
                 <field name="recall_class" widget="badge"/>
                 <field name="cause" optional="show"/>
                 <field name="location_dest_id" optional="show"/>
-                <field name="mock_reconciled_percentage" string="Reconciled (%)" widget="progressbar"/>
+                <field name="mock_reconciled_percentage" string="Recovery (%)" widget="progressbar"/>
                 <field name="state" widget="badge" decoration-success="state in ('closed', 'not_required')" decoration-warning="state in ('under_evaluation', 'initiated', 'recovery')" decoration-danger="state == 'qa_decision'" decoration-muted="state == 'cancelled'"/>
             </list>
         </field>
@@ -186,7 +186,7 @@
         <field name="name">pharma.recall.pivot</field>
         <field name="model">pharma.recall</field>
         <field name="arch" type="xml">
-            <pivot string="Recall Reconciliation">
+            <pivot string="Recall Recovery">
                 <field name="recall_class" type="row"/>
                 <field name="mock_reconciled_percentage" type="measure"/>
             </pivot>

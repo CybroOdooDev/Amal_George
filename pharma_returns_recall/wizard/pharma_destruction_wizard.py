@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
+#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -16,7 +16,7 @@
 #
 #    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
 #    (LGPL v3) along with this program.
-#    If not, see <http://www.gnu.org/licenses/>.
+#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 from odoo import api, fields, models
@@ -129,7 +129,15 @@ class PharmaDestructionWizard(models.TransientModel):
         Quant = self.env['stock.quant'].sudo()
         fully_destroyed = all(
             l.uom_id.compare(
-                Quant._get_available_quantity(l.product_id, disposal, lot_id=l.lot_id, strict=True),
+                sum(
+                    max(0.0, q.quantity - q.reserved_quantity)
+                    for q in Quant.search([
+                        ('product_id', '=', l.product_id.id),
+                        ('lot_id', '=', l.lot_id.id),
+                        ('location_id', '=', disposal.id),
+                        ('quantity', '>', 0),
+                    ])
+                ),
                 0.0,
             ) <= 0
             for l in self.line_ids

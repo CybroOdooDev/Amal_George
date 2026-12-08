@@ -1,4 +1,24 @@
 # -*- coding: utf-8 -*-
+#############################################################################
+#
+#    Cybrosys Technologies Pvt. Ltd.
+#
+#    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
+#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
+#
+#    You can modify it under the terms of the GNU LESSER
+#    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
+#
+#    This program is distributed in the hope that it will be useful,
+#    but WITHOUT ANY WARRANTY; without even the implied warranty of
+#    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
+#
+#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
+#    (LGPL v3) along with this program.
+#    If not, see <https://www.gnu.org/licenses/>.
+#
+#############################################################################
 from odoo.exceptions import UserError
 from .common import PharmaReturnsRecallCommon
 
@@ -32,6 +52,56 @@ class TestPharmaRecall(PharmaReturnsRecallCommon):
             'reason': 'Second recall',
             'recall_class': 'class_2',
             'recover_stock': True,
+            'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
+        })
+        cust_line = recall2.customer_ids.filtered(lambda c: c.partner_id == self.customer)
+        self.assertEqual(cust_line.gross_delivered_qty, 100.0)
+        self.assertEqual(cust_line.previously_recovered_qty, 50.0)
+        self.assertEqual(cust_line.delivered_qty, 50.0)
+        self.assertEqual(cust_line.acknowledgement_status, 'pending')
+
+    def test_sequential_recall_counts_customer_return_once(self):
+        """R2: goods a customer returned during an earlier closed recall are
+        counted once (as that recall's recovery), not again as a return."""
+        delivery = self.create_outgoing_delivery(self.tablet, self.released_lot, qty=50.0)
+        recall1 = self.env['pharma.recall'].create({
+            'cause': 'other',
+            'other_cause': 'Initial concern',
+            'reason': 'First recall',
+            'recall_class': 'class_2',
+            'recover_stock': True,
+            'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
+        })
+        recall1.with_user(self.qa_user).action_initiate()
+        ret = delivery.sudo()._create_return()
+        ret.sudo().action_confirm()
+        for move in ret.move_ids:
+            move.move_line_ids.sudo().unlink()
+            self.env['stock.move.line'].sudo().create({
+                'move_id': move.id, 'picking_id': ret.id,
+                'product_id': self.tablet.id, 'uom_id': self.tablet.uom_id.id,
+                'lot_id': self.released_lot.id, 'quantity': 20.0, 'picked': True,
+                'location_id': move.location_id.id,
+                'location_dest_id': move.location_dest_id.id,
+                'company_id': ret.company_id.id,
+            })
+            move.picked = True
+        ret.sudo()._action_done()
+        line1 = recall1.customer_ids.filtered(lambda c: c.partner_id == self.customer)
+        self.assertEqual(line1.returned_qty, 20.0)
+        self.recover(recall1, qty=50.0)
+        recall1.action_move_to_recalled_location()
+        self.close_deviation(recall1.deviation_id, 'release')
+        if recall1.state != 'closed':
+            recall1.with_user(self.qa_user).action_close_recall()
+        self.assertEqual(recall1.state, 'closed')
+
+        self.create_outgoing_delivery(self.tablet, self.released_lot, qty=50.0)
+        recall2 = self.env['pharma.recall'].create({
+            'cause': 'other',
+            'other_cause': 'Follow-up concern',
+            'reason': 'Second recall',
+            'recall_class': 'class_2',
             'batch_ids': [(0, 0, {'lot_id': self.released_lot.id})],
         })
         cust_line = recall2.customer_ids.filtered(lambda c: c.partner_id == self.customer)

@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
+#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -16,7 +16,7 @@
 #
 #    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
 #    (LGPL v3) along with this program.
-#    If not, see <http://www.gnu.org/licenses/>.
+#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 from odoo import api, fields, models
@@ -32,6 +32,18 @@ class StockLot(models.Model):
         search='_search_is_sold',
         help='True if this lot has been delivered to a customer.',
     )
+
+    def _pharma_sample_allowed(self):
+        """A released batch On Hold for a recall investigation can still have
+        its reserve sample recorded, to be tested."""
+        if super()._pharma_sample_allowed():
+            return True
+        return self.lot_status == 'on_hold' and bool(
+            self.env['pharma.recall.batch'].sudo().search_count([
+                ('lot_id', '=', self.id),
+                ('previous_lot_status', '=', 'released'),
+                ('recall_id.state', 'in', ('draft', 'under_evaluation')),
+            ], limit=1))
 
     @api.model
     def _get_sold_lot_ids(self, lot_ids=None):

@@ -6,7 +6,7 @@
                 <t t-call="web.external_layout">
                     <div class="page" style="font-family: Arial, sans-serif;">
                         <div class="text-center mb-4">
-                            <h2 style="color: #dc3545;">PRODUCT RECALL RECONCILIATION DOSSIER</h2>
+                            <h2 style="color: #dc3545;">PRODUCT RECALL REPORT</h2>
                             <h5><t t-out="doc.name"/></h5>
                         </div>
 
@@ -18,7 +18,7 @@
                                 <td><span t-field="doc.location_dest_id"/></td>
                             </tr>
                             <tr>
-                                <th>Reconciliation Status</th>
+                                <th>Recovery Status</th>
                                 <td colspan="3"><strong><t t-out="'%.2f' % doc.mock_reconciled_percentage"/>%</strong></td>
                             </tr>
                         </table>
@@ -46,7 +46,7 @@
                             </tbody>
                         </table>
 
-                        <h5 class="mt-4">Customer Distribution &amp; Reconciliation Traceability</h5>
+                        <h5 class="mt-4">Customer Distribution &amp; Recovery Traceability</h5>
                         <table class="table table-sm table-bordered">
                             <thead>
                                 <tr class="table-active">
@@ -76,10 +76,6 @@
                             <div class="col-6">
                                 <p><strong>QA Sign-off Authority:</strong></p>
                                 <p><span t-field="doc.qa_closed_by.name"/> (<span t-field="doc.qa_closed_on"/>)</p>
-                            </div>
-                            <div class="col-6 text-end">
-                                <p><strong>Regulatory Affairs Review:</strong></p>
-                                <div style="border-bottom: 1px solid #333; height: 35px; width: 80%; margin-left: auto;"></div>
                             </div>
                         </div>
                     </div>

@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
+#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -16,7 +16,7 @@
 #
 #    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
 #    (LGPL v3) along with this program.
-#    If not, see <http://www.gnu.org/licenses/>.
+#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 import logging
@@ -29,7 +29,7 @@ from odoo.tools import float_compare
 
 from .complaint_stock import (
     DESTRUCTION_METHODS, RECALL_CAUSES, RETENTION_VERDICTS, coa_check_line_vals, coa_check_summary,
-    coa_check_verdict, company_warehouse, lot_qty_in,
+    coa_check_verdict, company_warehouse, lot_qty_in, recall_recovery_move,
     move_internal_lot_stock, move_returned_stock, picking_type, recalled_location,
     recalled_location_for_lot, release_location, reserve_sample_issues,
     retention_check_issues, return_lot_from_deliveries, return_to_origin, transfer_lot)
@@ -44,6 +44,8 @@ ACTIVE_STATES = ('under_evaluation', 'initiated', 'recovery', 'qa_decision')
 DONE_STATES = ('closed', 'not_required', 'cancelled')
 # Stages in which the customer list follows the batches in scope.
 SYNC_STATES = ('draft', 'under_evaluation', 'initiated')
+# Saleable lot statuses an investigation puts On Hold.
+HOLD_FROM_STATUSES = ('released', 'approved')
 DEVIATION_CLASS = {'class_1': 'critical', 'class_2': 'major', 'class_3': 'minor'}
 
 
@@ -83,7 +85,7 @@ class PharmaRecall(models.Model):
         help='Regulatory severity classification of the recall.',
     )
     mock_reconciled_percentage = fields.Float(
-        string='Reconciled (%)',
+        string='Recovery (%)',
         digits=(12, 2),
         compute='_compute_mock_reconciled_percentage',
         store=True,
@@ -154,7 +156,7 @@ class PharmaRecall(models.Model):
         copy=False,
         ondelete='set null',
         tracking=True,
-        help='QA officer who reviewed reconciliation and signed off on recall closure.',
+        help='QA officer who reviewed recovery and signed off on recall closure.',
     )
     qa_closed_on = fields.Datetime(
         string='QA Closure Date',
@@ -326,10 +328,12 @@ class PharmaRecall(models.Model):
 
     @api.depends('customer_ids.notified_date', 'customer_ids.acknowledgement_status')
     def _compute_customers_notified(self):
+        """Compute whether all customers on the recall have been notified."""
         for rec in self:
             rec.customers_notified = not rec._pharma_unnotified_customers()
 
     def _pharma_unnotified_customers(self):
+        """Return customer lines that have not been notified and are not already reconciled."""
         self.ensure_one()
         return self.customer_ids.filtered(
             lambda c: not c.notified_date and c.acknowledgement_status != 'already_reconciled')
@@ -340,6 +344,7 @@ class PharmaRecall(models.Model):
                  'batch_ids.lot_id.lot_status', 'batch_ids.lot_id.retention_sample_ids.state',
                  'batch_ids.lot_id.retention_sample_ids.remaining_qty')
     def _compute_retention_steps(self):
+        """Compute pending retention sample / CoA check guidance for manufacturing defects."""
         for rec in self:
             issues = rec._pharma_retention_issues() if rec.cause == 'manufacturing_defect' \
                 and rec.state in ('draft', 'under_evaluation') else []
@@ -347,10 +352,12 @@ class PharmaRecall(models.Model):
 
     @api.depends('complaint_ids')
     def _compute_complaint_count(self):
+        """Compute the number of complaints linked to this recall."""
         for rec in self:
             rec.complaint_count = len(rec.complaint_ids)
 
     def write(self, vals):
+        """Guard retention_verdict and cause modifications during recall lifecycle."""
         if 'retention_verdict' in vals and not _verdict_write.get():
             raise UserError(self.env._(
                 "The retention verdict is recorded by the CoA check when Initiate Recall "
@@ -407,6 +414,7 @@ class PharmaRecall(models.Model):
 
     @api.constrains('cause', 'other_cause')
     def _check_other_cause(self):
+        """Require a description in other_cause when recall cause is 'other'."""
         for rec in self:
             if rec.cause == 'other' and not (rec.other_cause or '').strip():
                 raise ValidationError(self.env._(
@@ -511,8 +519,8 @@ class PharmaRecall(models.Model):
                 vals.update({
                     'acknowledgement_status': 'already_reconciled',
                     'unaccounted_explanation': self.env._(
-                        "Fully reconciled in prior completed recall(s) or return(s) "
-                        "(Gross: %s, Prior Reconciled: %s).",
+                        "Fully accounted for in prior completed recall(s) or return(s) "
+                        "(Gross: %s, Prior Recovered: %s).",
                         gross_qty, prior_reconciled),
                 })
             lines[(partner_id, lot_id)] = vals
@@ -644,6 +652,8 @@ class PharmaRecall(models.Model):
         if self.batch_ids.filtered(lambda b: b.lot_id and not b.withdrawal_id):
             self._pharma_withdraw_reserve_sample()
         self.state = 'under_evaluation'
+        self._pharma_hold_batches(self.env._(
+            "the reserve sample is being tested"))
         self.message_post(body=self.env._(
             "Evaluation started: enter the re-test results of the reserve sample in the "
             "CoA Check, then click Initiate Recall."))
@@ -673,6 +683,7 @@ class PharmaRecall(models.Model):
             self._pharma_record_coa_verdict()
             if self.retention_verdict == 'not_genuine':
                 self.state = 'not_required'
+                self._pharma_restore_batch_lot_statuses()
                 # Not genuine: anything of the recall already held in the recall
                 # location goes back where it came from.
                 warehouse = company_warehouse(self.env, self.company_id or self.env.company)
@@ -705,6 +716,8 @@ class PharmaRecall(models.Model):
                 self.customer_ids.filtered(
                     lambda c: c.lot_id in not_genuine_lots and c._pharma_untouched()
                 ).unlink()
+                self._pharma_restore_batch_lot_statuses(self.batch_ids.filtered(
+                    lambda b: b.retention_verdict == 'not_genuine'))
             target_batches = self.batch_ids.filtered(
                 lambda b: b.retention_verdict != 'not_genuine'
             )
@@ -825,6 +838,12 @@ class PharmaRecall(models.Model):
     # Recovery -> QA Decision
     # ------------------------------------------------------------------
     def action_move_to_recalled_location(self):
+        """Recall: move the recovered stock into the recall location (its own
+        transfers are not counted again as customer returns)."""
+        with recall_recovery_move():
+            return self._pharma_move_to_recalled_location()
+
+    def _pharma_move_to_recalled_location(self):
         """Recall: bring the recovered quantities (and, for a manufacturing
         defect, our own stock of the batches) into the recall location, check
         it holds them and open the deviation that decides their fate."""
@@ -840,7 +859,7 @@ class PharmaRecall(models.Model):
             warehouse = company_warehouse(self.env, company)
             if not warehouse:
                 raise UserError(self.env._("%s has no warehouse.", company.name))
-            env = rec.with_context(pharma_recall_recovery_move=True).env
+            env = rec.env
             int_type = picking_type(env, warehouse, 'internal')
             created = self.env['stock.picking']
             used_locs = set()
@@ -1037,9 +1056,13 @@ class PharmaRecall(models.Model):
         Quant = self.env['stock.quant'].sudo()
         wizard_lines = []
         for lot in self.batch_ids.lot_id:
-            on_hand = Quant._get_available_quantity(
-                lot.product_id, disposal, lot_id=lot, strict=True,
-            )
+            disposal_quants = Quant.search([
+                ('product_id', '=', lot.product_id.id),
+                ('lot_id', '=', lot.id),
+                ('location_id', '=', disposal.id),
+                ('quantity', '>', 0),
+            ])
+            on_hand = sum(max(0.0, q.quantity - q.reserved_quantity) for q in disposal_quants)
             if on_hand > 0:
                 wizard_lines.append((0, 0, {
                     'product_id': lot.product_id.id,
@@ -1067,20 +1090,71 @@ class PharmaRecall(models.Model):
             'target': 'new',
         }
 
-    def _pharma_restore_batch_lot_statuses(self):
-        """Restore each batch's pre-recall lot_status unless held by another active recall."""
-        self.ensure_one()
-        lots = self.batch_ids.lot_id
-        others = self.search([
-            ('id', '!=', self.id),
-            ('state', 'in', ACTIVE_STATES),
-            ('batch_ids.lot_id', 'in', lots.ids),
+    @api.ondelete(at_uninstall=False)
+    def _unlink_restore_held_lots(self):
+        """A deleted recall releases the investigation hold it put on its batches."""
+        for rec in self.filtered(lambda r: r.state in ('draft', 'under_evaluation')):
+            rec._pharma_restore_batch_lot_statuses()
+
+    def _pharma_lots_held_elsewhere(self, lots):
+        """Lots of ``lots`` another open recall still holds: recalled by it
+        (Initiated onwards) or put On Hold by its investigation."""
+        lines = self.env['pharma.recall.batch'].sudo().search([
+            ('recall_id', 'not in', self.ids),
+            ('recall_id.state', 'not in', DONE_STATES),
+            ('lot_id', 'in', lots.ids),
         ])
-        other_lots = others.batch_ids.lot_id
-        for batch_line in self.batch_ids:
+        return lines.filtered(
+            lambda b: b.recall_id.state in ACTIVE_STATES or b.previous_lot_status
+        ).lot_id
+
+    def _pharma_hold_batches(self, reason, lots=None):
+        """Investigation of a possible defect: the saleable batches in scope
+        (or ``lots`` of them) go On Hold so they are not delivered meanwhile;
+        their status is kept to be restored if the recall is not needed."""
+        for rec in self.filtered(lambda r: r.state in ('draft', 'under_evaluation')):
+            held = self.env['stock.lot']
+            for batch_line in rec.sudo().batch_ids:
+                lot = batch_line.lot_id
+                if not lot or (lots is not None and lot not in lots) \
+                        or lot.lot_status not in HOLD_FROM_STATUSES:
+                    continue
+                if not batch_line.previous_lot_status:
+                    batch_line.sudo().previous_lot_status = lot.lot_status
+                lot.sudo().write({'lot_status': 'on_hold'})
+                held |= lot
+            if held:
+                rec.sudo().message_post(body=self.env._(
+                    "Batch %(lots)s put On Hold: %(reason)s. No delivery until the "
+                    "recall decides.", lots=', '.join(held.mapped('name')), reason=reason))
+
+    def _pharma_restore_batch_lot_statuses(self, batch_lines=None):
+        """Restore each batch's status from before this recall (recalled, or
+        held during the investigation) unless another open recall holds it."""
+        self.ensure_one()
+        # Lot statuses are read and written elevated: QA cancelling or
+        # deciding a recall need not have Inventory rights.
+        batch_lines = (self.batch_ids if batch_lines is None else batch_lines).sudo()
+        other_lots = self._pharma_lots_held_elsewhere(batch_lines.lot_id)
+        restored = self.env['stock.lot']
+        for batch_line in batch_lines:
             lot = batch_line.lot_id
-            if lot.lot_status == 'recalled' and lot not in other_lots:
-                lot.sudo().write({'lot_status': batch_line.previous_lot_status or 'released'})
+            if lot in other_lots:
+                continue
+            if lot.lot_status == 'recalled':
+                target = batch_line.previous_lot_status or 'released'
+            elif lot.lot_status == 'on_hold' and batch_line.previous_lot_status:
+                target = batch_line.previous_lot_status
+            else:
+                continue
+            if target != lot.lot_status:
+                lot.sudo().write({'lot_status': target})
+                restored |= lot
+        if restored:
+            self.sudo().message_post(body=self.env._(
+                "Batch %s back to its status from before the recall.",
+                ', '.join(restored.mapped('name'))))
+        return restored
 
     def action_cancel(self):
         """Recall created by mistake: cancelled, its batches restored to prior status."""
@@ -1090,13 +1164,13 @@ class PharmaRecall(models.Model):
             if rec.state not in ('draft', 'under_evaluation', 'initiated'):
                 raise UserError(self.env._(
                     "A recall can be cancelled only before the Recovery stage."))
-            if rec.state == 'initiated':
-                rec._pharma_restore_batch_lot_statuses()
             rec.state = 'cancelled'
+            rec._pharma_restore_batch_lot_statuses()
             rec.message_post(body=self.env._("Recall cancelled by %s.", self.env.user.name))
         return True
 
     def _pharma_retention_issues(self):
+        """Return a list of blocking retention-sample or CoA-check messages."""
         self.ensure_one()
         if self.retention_verdict == 'genuine':
             return []
@@ -1141,6 +1215,7 @@ class PharmaRecall(models.Model):
         return loaded
 
     def action_load_coa_lines(self):
+        """Load CoA parameters from the batch CoA into retention_check_line_ids."""
         self.ensure_one()
         self._check_pharma_group(
             'pharmaceutical_base.group_pharma_role_qa',
@@ -1200,6 +1275,7 @@ class PharmaRecall(models.Model):
             summary=coa_check_summary(self.env, self.retention_check_line_ids)))
 
     def action_view_complaints(self):
+        """Open the list/form view of complaints linked to this recall."""
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',

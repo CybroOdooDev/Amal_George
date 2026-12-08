@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
+#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -16,7 +16,7 @@
 #
 #    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
 #    (LGPL v3) along with this program.
-#    If not, see <http://www.gnu.org/licenses/>.
+#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 from odoo import api, fields, models
@@ -61,6 +61,7 @@ class PharmaRetentionCheckLine(models.Model):
 
     @api.depends('measured', 'retest_value', 'expected_min', 'expected_max')
     def _compute_status(self):
+        """Compute pass/fail/pending status from measured retest value and limits."""
         for line in self:
             if not line.measured:
                 line.status = 'pending'
@@ -72,13 +73,16 @@ class PharmaRetentionCheckLine(models.Model):
 
     @api.onchange('retest_value')
     def _onchange_retest_value(self):
+        """Mark the line as measured when a retest value is entered."""
         self.measured = True
 
     def _pharma_owner(self):
+        """Return the owning recall record for this CoA check line."""
         self.ensure_one()
         return self.recall_id
 
     def _pharma_check_editable(self):
+        """Raise UserError if the owning recall's CoA check is already confirmed."""
         for line in self:
             owner = line._pharma_owner()
             if owner.retention_verdict:
@@ -87,6 +91,7 @@ class PharmaRetentionCheckLine(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        """Create CoA check lines, inferring lot_id and enforcing editability."""
         for vals in vals_list:
             if 'retest_value' in vals or vals.get('status') in ('pass', 'fail'):
                 vals['measured'] = True
@@ -106,6 +111,7 @@ class PharmaRetentionCheckLine(models.Model):
         return lines
 
     def write(self, vals):
+        """Update CoA check lines while protecting CoA-sourced fields and confirmed checks."""
         self._pharma_check_editable()
         if OWNER_FIELDS & set(vals):
             raise UserError(self.env._("A CoA check line cannot move to another record."))
@@ -118,6 +124,7 @@ class PharmaRetentionCheckLine(models.Model):
 
     @api.ondelete(at_uninstall=False)
     def _unlink_except_confirmed(self):
+        """Prevent deleting CoA-sourced lines or lines on confirmed checks."""
         self._pharma_check_editable()
         if self.filtered('coa_line_id') and not self.env.su:
             raise UserError(self.env._("A CoA parameter cannot be removed from the check."))

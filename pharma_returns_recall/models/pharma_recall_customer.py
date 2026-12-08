@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
+#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -16,7 +16,7 @@
 #
 #    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
 #    (LGPL v3) along with this program.
-#    If not, see <http://www.gnu.org/licenses/>.
+#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 from odoo import api, fields, models
@@ -60,7 +60,7 @@ class PharmaRecallCustomer(models.Model):
         readonly=True,
         default=0.0,
         tracking=True,
-        help='Net unreconciled quantity of the batch currently in market with this customer.',
+        help='Net remaining quantity of the batch currently in market with this customer.',
     )
     gross_delivered_qty = fields.Float(
         string='Gross Shipped Qty',
@@ -70,7 +70,7 @@ class PharmaRecallCustomer(models.Model):
         help='Total historical quantity of this batch shipped and delivered to this customer.',
     )
     previously_recovered_qty = fields.Float(
-        string='Previously Reconciled',
+        string='Previously Recovered',
         digits='Product Unit of Measure',
         readonly=True,
         default=0.0,
@@ -90,7 +90,7 @@ class PharmaRecallCustomer(models.Model):
             ('pending', 'Pending Response'),
             ('acknowledged', 'Acknowledged'),
             ('disputed', 'Disputed / No Stock'),
-            ('already_reconciled', 'Already Reconciled in Prior Recall'),
+            ('already_reconciled', 'Already Recovered in Prior Recall'),
         ],
         string='Customer Acknowledgement',
         default='pending',

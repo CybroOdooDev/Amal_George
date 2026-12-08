@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
+#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -16,7 +16,7 @@
 #
 #    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
 #    (LGPL v3) along with this program.
-#    If not, see <http://www.gnu.org/licenses/>.
+#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 """Stock moves made by a complaint or a recall, by cause of the complaint."""
@@ -24,7 +24,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 from odoo.exceptions import UserError
-from odoo.addons.pharma_retention_sample.models.pharma_retention_sample import SAMPLE_LOT_STATUSES
+from odoo.addons.pharmaceutical_base.models.qa_disposition import qa_disposition
 
 RECALL_CAUSES = [
     ('manufacturing_defect', 'Manufacturing Defect'),
@@ -60,7 +60,26 @@ def internal_write():
 
 
 def is_internal_write():
+    """Return True when inside an internal recall/complaint write context."""
     return _INTERNAL_WRITE.get()
+
+
+# The recall's own transfer of a quantity already counted as recovered: not
+# recorded again as a customer return (server-only, not a context key).
+_RECOVERY_MOVE = ContextVar('pharma_returns_recall_recovery_move', default=False)
+
+
+@contextmanager
+def recall_recovery_move():
+    token = _RECOVERY_MOVE.set(True)
+    try:
+        yield
+    finally:
+        _RECOVERY_MOVE.reset(token)
+
+
+def is_recall_recovery_move():
+    return _RECOVERY_MOVE.get()
 
 
 def company_warehouse(env, company, picking=None):
@@ -85,7 +104,7 @@ def picking_type(env, warehouse, code):
     return ptype
 
 
-def transfer_lot(env, lot, quantity, source, dest, ptype, origin, partner=None):
+def transfer_lot(env, lot, quantity, source, dest, ptype, origin, partner=None, package=None, owner=None):
     """Validated transfer of ``quantity`` of ``lot`` from ``source`` to ``dest``."""
     product = lot.product_id
     company = ptype.company_id or env.company
@@ -108,20 +127,63 @@ def transfer_lot(env, lot, quantity, source, dest, ptype, origin, partner=None):
     picking.action_confirm()
     move = picking.move_ids
     move.move_line_ids.unlink()
-    env['stock.move.line'].sudo().create({
-        'move_id': move.id,
-        'picking_id': picking.id,
-        'product_id': product.id,
-        'uom_id': product.uom_id.id,
-        'lot_id': lot.id,
-        'quantity': quantity,
-        'picked': True,
-        'location_id': source.id,
-        'location_dest_id': dest.id,
-        'company_id': company.id,
-    })
+    uom = product.uom_id
+    ml_vals = []
+    remaining = quantity
+    if source.usage == 'internal':
+        quant_domain = [
+            ('product_id', '=', product.id),
+            ('lot_id', '=', lot.id),
+            ('location_id', '=', source.id),
+            ('quantity', '>', 0),
+        ]
+        if package is not None:
+            quant_domain.append(('package_id', '=', package.id if package else False))
+        if owner is not None:
+            quant_domain.append(('owner_id', '=', owner.id if owner else False))
+        quants = env['stock.quant'].sudo().search(quant_domain, order='in_date, id')
+        for quant in quants:
+            if uom.compare(remaining, 0.0) <= 0:
+                break
+            take_qty = min(remaining, quant.quantity)
+            if uom.compare(take_qty, 0.0) <= 0:
+                continue
+            pkg = quant.package_id
+            result_pkg_id = pkg.id if (pkg and uom.compare(take_qty, quant.quantity) == 0) else False
+            ml_vals.append({
+                'move_id': move.id,
+                'picking_id': picking.id,
+                'product_id': product.id,
+                'uom_id': uom.id,
+                'lot_id': lot.id,
+                'package_id': pkg.id if pkg else False,
+                'result_package_id': result_pkg_id,
+                'owner_id': quant.owner_id.id if quant.owner_id else False,
+                'quantity': take_qty,
+                'picked': True,
+                'location_id': source.id,
+                'location_dest_id': dest.id,
+                'company_id': company.id,
+            })
+            remaining -= take_qty
+    if uom.compare(remaining, 0.0) > 0:
+        ml_vals.append({
+            'move_id': move.id,
+            'picking_id': picking.id,
+            'product_id': product.id,
+            'uom_id': uom.id,
+            'lot_id': lot.id,
+            'quantity': remaining,
+            'picked': True,
+            'location_id': source.id,
+            'location_dest_id': dest.id,
+            'company_id': company.id,
+        })
+    if ml_vals:
+        env['stock.move.line'].sudo().create(ml_vals)
     move.picked = True
-    picking.with_context(pharma_qa_disposition=True)._action_done()
+    with qa_disposition():
+        picking._action_done()
     return picking
 
 
@@ -235,10 +297,8 @@ def return_lot_from_deliveries(env, lot, partner, quantity, dest, in_type, origi
                     'company_id': ret.company_id.id,
                 })
                 m.picked = True
-            ret.with_context(
-                pharma_qa_disposition=True,
-                pharma_recall_recovery_move=True,
-            )._action_done()
+            with qa_disposition(), recall_recovery_move():
+                ret._action_done()
             ret._pharma_create_credit_note()
             return_pickings |= ret
             all_pickings |= ret
@@ -452,7 +512,7 @@ def reserve_sample_issues(env, lots):
     drafts = missing.filtered(lambda lot: Sample.search_count([
         ('lot_id', '=', lot.id), ('state', '=', 'draft')]))
     rest = missing - drafts
-    can_add = rest.filtered(lambda lot: lot.lot_status in SAMPLE_LOT_STATUSES)
+    can_add = rest.filtered(lambda lot: lot._pharma_sample_allowed())
     blocked = rest - can_add
     issues = []
     if drafts:

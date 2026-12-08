@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
+#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -16,7 +16,7 @@
 #
 #    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
 #    (LGPL v3) along with this program.
-#    If not, see <http://www.gnu.org/licenses/>.
+#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 from odoo import api, fields, models
@@ -86,6 +86,25 @@ class PharmaRecallBatch(models.Model):
         copy=False,
         help='Lot status before this recall was initiated, restored on cancel or release.',
     )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        """A batch added while the recall is Under Evaluation is held too."""
+        lines = super().create(vals_list)
+        for recall in lines.recall_id.filtered(lambda r: r.state == 'under_evaluation'):
+            recall.sudo()._pharma_hold_batches(
+                self.env._("the recall is under evaluation"),
+                lots=lines.filtered(lambda b: b.recall_id == recall).lot_id)
+        return lines
+
+    def unlink(self):
+        """A batch taken out of the recall before it is initiated gets back
+        the status it had before its investigation hold."""
+        for recall in self.recall_id.filtered(
+                lambda r: r.state in ('draft', 'under_evaluation')):
+            recall.sudo()._pharma_restore_batch_lot_statuses(
+                self.filtered(lambda b: b.recall_id == recall))
+        return super().unlink()
 
     @api.depends('lot_id')
     def _compute_batch_quantities(self):

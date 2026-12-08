@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
+#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -16,7 +16,7 @@
 #
 #    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
 #    (LGPL v3) along with this program.
-#    If not, see <http://www.gnu.org/licenses/>.
+#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 import logging
@@ -265,6 +265,7 @@ class PharmaComplaint(models.Model):
         return False
 
     def _pharma_recalled_message(self):
+        """Return a warning message explaining that the target batch/delivery is already recalled."""
         target = self._pharma_recalled_target()
         recall = self.env['pharma.recall.batch'].sudo().search([
             ('lot_id', 'in', (target if target._name == 'stock.lot'
@@ -290,6 +291,7 @@ class PharmaComplaint(models.Model):
 
     @api.onchange('lot_id')
     def _onchange_lot_id_recalled(self):
+        """Warn and clear lot_id if the selected batch has already been recalled."""
         return self._pharma_recalled_warning('lot_id')
 
     @api.onchange('product_id')
@@ -532,6 +534,7 @@ class PharmaComplaint(models.Model):
             ))
 
     def action_view_recall(self):
+        """Open the linked recall record form view."""
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',
@@ -556,6 +559,7 @@ class PharmaComplaint(models.Model):
                     rec.recall_id.sudo().write({
                         'batch_ids': [(0, 0, {'lot_id': rec.lot_id.id})],
                     })
+                rec._pharma_hold_critical_lot()
                 continue
             recall_class = severity_to_class.get(rec.classification)
             if not recall_class:
@@ -578,6 +582,7 @@ class PharmaComplaint(models.Model):
                 rec.message_post(body=self.env._(
                     "Linked to existing open recall %(recall)s for batch %(lot)s.",
                     recall=existing.name, lot=rec.lot_id.display_name))
+                rec._pharma_hold_critical_lot()
                 continue
             vals = rec._pharma_recall_vals(recall_class)
             recall = Recall.create(vals)
@@ -589,6 +594,16 @@ class PharmaComplaint(models.Model):
             rec.message_post(body=self.env._(
                 "Linked to recall %(recall)s raised automatically for %(severity)s severity.",
                 recall=recall.name, severity=severity_label))
+            rec._pharma_hold_critical_lot()
+
+    def _pharma_hold_critical_lot(self):
+        """Critical complaint: its batch goes On Hold on the linked recall
+        while the complaint and the batch are investigated."""
+        self.ensure_one()
+        if self.classification == 'critical' and self.lot_id and self.recall_id:
+            self.recall_id.sudo()._pharma_hold_batches(
+                self.env._("critical complaint %s is being investigated", self.name),
+                lots=self.lot_id)
 
     def _pharma_recall_vals(self, recall_class):
         """Draft recall values for a Major/Critical complaint."""

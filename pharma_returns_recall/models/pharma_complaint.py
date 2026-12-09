@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
+#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -13,10 +13,6 @@
 #    but WITHOUT ANY WARRANTY; without even the implied warranty of
 #    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
-#
-#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
-#    (LGPL v3) along with this program.
-#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 import logging
@@ -61,7 +57,6 @@ class PharmaComplaint(models.Model):
     )
     product_id = fields.Many2one(
         comodel_name='product.product',
-        string='Product',
         required=True,
         index=True,
         ondelete='restrict',
@@ -92,7 +87,6 @@ class PharmaComplaint(models.Model):
         help='Detailed description of the defect, adverse reaction, or issue reported.',
     )
     received_date = fields.Date(
-        string='Received Date',
         default=fields.Date.today,
         required=True,
         index=True,
@@ -101,7 +95,6 @@ class PharmaComplaint(models.Model):
     )
     received_by_id = fields.Many2one(
         comodel_name='res.users',
-        string='Received By',
         default=lambda self: self.env.user,
         ondelete='set null',
         tracking=True,
@@ -140,7 +133,6 @@ class PharmaComplaint(models.Model):
         ),
     )
     response_deadline = fields.Date(
-        string='Response Deadline',
         compute='_compute_response_deadline',
         store=True,
         readonly=False,
@@ -184,12 +176,10 @@ class PharmaComplaint(models.Model):
         help='Lifecycle processing stage of the complaint.',
     )
     closure_justification = fields.Text(
-        string='Closure Justification',
         help='Required justification when closing the complaint.',
     )
     company_id = fields.Many2one(
         comodel_name='res.company',
-        string='Company',
         default=lambda self: self.env.company,
         required=True,
         index=True,
@@ -197,7 +187,6 @@ class PharmaComplaint(models.Model):
     )
     recall_id = fields.Many2one(
         comodel_name='pharma.recall',
-        string='Recall',
         readonly=True,
         copy=False,
         index=True,
@@ -314,9 +303,9 @@ class PharmaComplaint(models.Model):
         for rec in self:
             if rec.product_id and rec.lot_id and rec.lot_id.product_id != rec.product_id:
                 raise ValidationError(self.env._(
-                    "Batch / Lot %s does not belong to Product %s.",
-                    rec.lot_id.display_name,
-                    rec.product_id.display_name,
+                    "Batch / Lot %(lot)s does not belong to Product %(product)s.",
+                    lot=rec.lot_id.display_name,
+                    product=rec.product_id.display_name,
                 ))
 
     @api.constrains('picking_id', 'partner_id', 'product_id', 'lot_id')
@@ -333,26 +322,26 @@ class PharmaComplaint(models.Model):
                 ))
             if picking.partner_id and rec.partner_id and rec.partner_id != picking.partner_id:
                 raise ValidationError(self.env._(
-                    "Customer %s does not match Delivery Order %s partner (%s).",
-                    rec.partner_id.display_name,
-                    picking.display_name,
-                    picking.partner_id.display_name,
+                    "Customer %(customer)s does not match Delivery Order %(picking)s partner (%(partner)s).",
+                    customer=rec.partner_id.display_name,
+                    picking=picking.display_name,
+                    partner=picking.partner_id.display_name,
                 ))
             picking_products = picking.move_ids.mapped('product_id')
             if rec.product_id and rec.product_id not in picking_products:
                 raise ValidationError(self.env._(
-                    "Product %s was not dispatched on Delivery Order %s.",
-                    rec.product_id.display_name,
-                    picking.display_name,
+                    "Product %(product)s was not dispatched on Delivery Order %(picking)s.",
+                    product=rec.product_id.display_name,
+                    picking=picking.display_name,
                 ))
             if not rec.recall_id and rec._pharma_recalled_target():
                 raise ValidationError(rec._pharma_recalled_message())
             picking_lots = picking.move_line_ids.mapped('lot_id')
             if rec.lot_id and rec.lot_id not in picking_lots:
                 raise ValidationError(self.env._(
-                    "Batch / Lot %s was not dispatched on Delivery Order %s.",
-                    rec.lot_id.display_name,
-                    picking.display_name,
+                    "Batch / Lot %(lot)s was not dispatched on Delivery Order %(picking)s.",
+                    lot=rec.lot_id.display_name,
+                    picking=picking.display_name,
                 ))
 
     @api.depends('received_date', 'classification', 'company_id')
@@ -429,10 +418,10 @@ class PharmaComplaint(models.Model):
                     'URGENT: Adverse Drug Reaction (ADR) on Complaint %s', self.name
                 ),
                 note=self.env._(
-                    'Complaint %s for product %s has been flagged as an Adverse Drug '
-                    'Reaction (ADR). Please review clinical details immediately.',
-                    self.name,
-                    self.product_id.display_name,
+                    'Complaint %(complaint)s for product %(product)s has been flagged as an '
+                    'Adverse Drug Reaction (ADR). Please review clinical details immediately.',
+                    complaint=self.name,
+                    product=self.product_id.display_name,
                 ),
             )
         self.message_post(

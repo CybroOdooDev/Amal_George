@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
+#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -13,10 +13,6 @@
 #    but WITHOUT ANY WARRANTY; without even the implied warranty of
 #    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
-#
-#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
-#    (LGPL v3) along with this program.
-#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 from odoo import api, fields, models
@@ -32,7 +28,6 @@ class PharmaRecallCustomer(models.Model):
 
     recall_id = fields.Many2one(
         comodel_name='pharma.recall',
-        string='Recall',
         required=True,
         index=True,
         ondelete='cascade',
@@ -187,10 +182,11 @@ class PharmaRecallCustomer(models.Model):
                 precision_digits=2,
             ) > 0:
                 raise ValidationError(self.env._(
-                    "Recovered quantity (%.2f) cannot exceed Net In Market quantity (%.2f) for %s.",
-                    rec.recovered_qty,
-                    rec.delivered_qty,
-                    rec.partner_id.display_name,
+                    "Recovered quantity (%(recovered).2f) cannot exceed Net In Market quantity "
+                    "(%(delivered).2f) for %(customer)s.",
+                    recovered=rec.recovered_qty,
+                    delivered=rec.delivered_qty,
+                    customer=rec.partner_id.display_name,
                 ))
 
     @api.constrains('recall_id', 'partner_id', 'lot_id')
@@ -207,8 +203,8 @@ class PharmaRecallCustomer(models.Model):
             ]
             if self.search_count(domain):
                 raise ValidationError(self.env._(
-                    "Customer %s with Batch / Lot %s is already listed in this recall.",
-                    rec.partner_id.display_name,
-                    rec.lot_id.display_name if rec.lot_id else 'N/A',
+                    "Customer %(customer)s with Batch / Lot %(lot)s is already listed in this recall.",
+                    customer=rec.partner_id.display_name,
+                    lot=rec.lot_id.display_name if rec.lot_id else 'N/A',
                 ))
 

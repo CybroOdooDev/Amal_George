@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
+#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -13,10 +13,6 @@
 #    but WITHOUT ANY WARRANTY; without even the implied warranty of
 #    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
-#
-#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
-#    (LGPL v3) along with this program.
-#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 import logging
@@ -32,7 +28,7 @@ from .complaint_stock import (
     coa_check_verdict, company_warehouse, lot_qty_in, recall_recovery_move,
     move_internal_lot_stock, move_returned_stock, picking_type, recalled_location,
     recalled_location_for_lot, release_location, reserve_sample_issues,
-    retention_check_issues, return_lot_from_deliveries, return_to_origin, transfer_lot)
+    retention_check_issues, return_lot_from_deliveries, return_to_origin)
 
 _verdict_write = ContextVar('pharma_recall_verdict_write', default=False)
 
@@ -173,7 +169,6 @@ class PharmaRecall(models.Model):
     )
     company_id = fields.Many2one(
         comodel_name='res.company',
-        string='Company',
         default=lambda self: self.env.company,
         required=True,
         index=True,
@@ -181,7 +176,6 @@ class PharmaRecall(models.Model):
     )
     cause = fields.Selection(
         selection=RECALL_CAUSES,
-        string='Cause',
         required=False,
         tracking=True,
         help='Manufacturing Defect: the reserve sample is tested against the CoA '
@@ -213,7 +207,7 @@ class PharmaRecall(models.Model):
         readonly=True,
         help='Customer complaints that raised or joined this recall.',
     )
-    complaint_count = fields.Integer(compute='_compute_complaint_count', string='Complaint Count')
+    complaint_count = fields.Integer(compute='_compute_complaint_count')
     retention_steps = fields.Text(
         compute='_compute_retention_steps',
         string='Retention Check Steps',
@@ -233,7 +227,6 @@ class PharmaRecall(models.Model):
         help='CoA parameters of the batch re-tested on the withdrawn reserve sample.',
     )
     recover_stock = fields.Boolean(
-        string='Recover Stock',
         tracking=True,
         copy=False,
         help='Stock is brought back from the customers: shows the Recovered Quantity '
@@ -245,7 +238,7 @@ class PharmaRecall(models.Model):
     deviation_disposition = fields.Selection(
         related='deviation_id.disposition', string='QA Decision')
     customers_notified = fields.Boolean(
-        compute='_compute_customers_notified', string='Customers Notified')
+        compute='_compute_customers_notified')
     internal_recovery_picking_ids = fields.Many2many(
         comodel_name='stock.picking',
         string='Internal Recall Transfers',
@@ -274,40 +267,34 @@ class PharmaRecall(models.Model):
         help='Number of incoming and internal stock transfers created for recalled stock.',
     )
     destroyed = fields.Boolean(
-        string='Destroyed',
         readonly=True,
         copy=False,
         tracking=True,
         help='True once the rejected recall stock has been destroyed to Inventory Loss.',
     )
     destruction_date = fields.Date(
-        string='Destruction Date',
         readonly=True,
         copy=False,
         tracking=True,
     )
     destruction_method = fields.Selection(
         selection=DESTRUCTION_METHODS,
-        string='Destruction Method',
         readonly=True,
         copy=False,
         tracking=True,
     )
     destruction_witness_id = fields.Many2one(
         comodel_name='res.users',
-        string='Destruction Witness',
         readonly=True,
         copy=False,
         tracking=True,
     )
     destruction_certificate = fields.Binary(
-        string='Destruction Certificate',
         attachment=True,
         readonly=True,
         copy=False,
     )
     destruction_certificate_filename = fields.Char(
-        string='Destruction Certificate Filename',
         readonly=True,
         copy=False,
     )
@@ -520,8 +507,8 @@ class PharmaRecall(models.Model):
                     'acknowledgement_status': 'already_reconciled',
                     'unaccounted_explanation': self.env._(
                         "Fully accounted for in prior completed recall(s) or return(s) "
-                        "(Gross: %s, Prior Recovered: %s).",
-                        gross_qty, prior_reconciled),
+                        "(Gross: %(gross)s, Prior Recovered: %(prior)s).",
+                        gross=gross_qty, prior=prior_reconciled),
                 })
             lines[(partner_id, lot_id)] = vals
         return lines
@@ -619,11 +606,11 @@ class PharmaRecall(models.Model):
         sibling_lots = other_productions.mapped('lot_producing_ids') - lots
 
         if sibling_lots:
-            names = ', '.join(f"[{l.name}] {l.product_id.display_name}" for l in sibling_lots)
+            names = ', '.join(f"[{ln.name}] {ln.product_id.display_name}" for ln in sibling_lots)
             self.suggested_batches_note = self.env._(
-                "Genealogy Search: The following finished batches share raw material lots (%s) "
-                "with the recalled batches. QA may review and add them:\n%s",
-                ', '.join(consumed_lots.mapped('name')), names
+                "Genealogy Search: The following finished batches share raw material lots (%(lots)s) "
+                "with the recalled batches. QA may review and add them:\n%(batches)s",
+                lots=', '.join(consumed_lots.mapped('name')), batches=names
             )
         else:
             self.suggested_batches_note = self.env._(
@@ -1073,8 +1060,8 @@ class PharmaRecall(models.Model):
                 }))
         if not wizard_lines:
             raise UserError(self.env._(
-                "No disposed stock of recall %s remains available in %s.",
-                self.name, disposal.display_name,
+                "No disposed stock of recall %(name)s remains available in %(location)s.",
+                name=self.name, location=disposal.display_name,
             ))
         wizard = self.env['pharma.destruction.wizard'].create({
             'recall_id': self.id,
@@ -1200,7 +1187,7 @@ class PharmaRecall(models.Model):
         loaded = []
         for batch_line in self.batch_ids.filtered(lambda b: b.lot_id and b.withdrawal_id):
             lot = batch_line.withdrawal_id.sample_id.lot_id or batch_line.lot_id
-            if self.retention_check_line_ids.filtered(lambda l: l.lot_id == lot and l.coa_line_id):
+            if self.retention_check_line_ids.filtered(lambda ln: ln.lot_id == lot and ln.coa_line_id):
                 continue
             vals = coa_check_line_vals(self.env, lot)
             if vals:
@@ -1255,7 +1242,7 @@ class PharmaRecall(models.Model):
         all_failed = self.env['pharma.retention.check.line']
         for batch_line in self.batch_ids:
             lot_lines = self.retention_check_line_ids.filtered(
-                lambda l: l.lot_id == batch_line.lot_id or (not l.lot_id and not multi)
+                lambda ln: ln.lot_id == batch_line.lot_id or (not ln.lot_id and not multi)
             )
             batch_verdict, failed = coa_check_verdict(self.env, lot_lines)
             batch_line.sudo().retention_verdict = batch_verdict
@@ -1325,8 +1312,8 @@ class PharmaRecall(models.Model):
                 'quantity': 1.0,
                 'date': fields.Date.today(),
                 'reason': self.env._(
-                    "Withdrawn for Product Recall %s investigation (Batch %s).",
-                    self.name, batch_line.lot_id.name,
+                    "Withdrawn for Product Recall %(recall)s investigation (Batch %(lot)s).",
+                    recall=self.name, lot=batch_line.lot_id.name,
                 ),
                 'reference': self.name,
                 'owner_id': self.env.user.id,

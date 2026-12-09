@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
+#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -13,10 +13,6 @@
 #    but WITHOUT ANY WARRANTY; without even the implied warranty of
 #    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
-#
-#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
-#    (LGPL v3) along with this program.
-#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 from odoo import api, fields, models
@@ -30,7 +26,6 @@ class PharmaRecallBatch(models.Model):
 
     recall_id = fields.Many2one(
         comodel_name='pharma.recall',
-        string='Recall',
         required=True,
         index=True,
         ondelete='cascade',
@@ -81,7 +76,6 @@ class PharmaRecallBatch(models.Model):
         help='CoA re-test verdict on the reserve sample of this batch.',
     )
     previous_lot_status = fields.Char(
-        string='Previous Lot Status',
         readonly=True,
         copy=False,
         help='Lot status before this recall was initiated, restored on cancel or release.',
@@ -122,7 +116,7 @@ class PharmaRecallBatch(models.Model):
             ])
             prod_uom = rec.lot_id.product_id.uom_id
             rec.total_produced_qty = sum(
-                l.uom_id._compute_quantity(l.quantity, prod_uom) for l in mo_lines
+                ln.uom_id._compute_quantity(ln.quantity, prod_uom) for ln in mo_lines
             )
 
             # Done customer deliveries
@@ -141,8 +135,8 @@ class PharmaRecallBatch(models.Model):
             ])
             rec.total_delivered_qty = max(
                 0.0,
-                sum(l.uom_id._compute_quantity(l.quantity, prod_uom) for l in del_lines)
-                - sum(l.uom_id._compute_quantity(l.quantity, prod_uom) for l in ret_lines),
+                sum(ln.uom_id._compute_quantity(ln.quantity, prod_uom) for ln in del_lines)
+                - sum(ln.uom_id._compute_quantity(ln.quantity, prod_uom) for ln in ret_lines),
             )
 
     @api.constrains('recall_id', 'lot_id')

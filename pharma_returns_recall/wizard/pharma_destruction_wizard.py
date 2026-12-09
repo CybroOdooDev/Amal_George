@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
+#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -14,12 +14,8 @@
 #    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
 #
-#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
-#    (LGPL v3) along with this program.
-#    If not, see <https://www.gnu.org/licenses/>.
-#
 #############################################################################
-from odoo import api, fields, models
+from odoo import fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from ..models.complaint_stock import DESTRUCTION_METHODS, company_warehouse, picking_type, transfer_lot
 
@@ -41,28 +37,24 @@ class PharmaDestructionWizard(models.TransientModel):
     )
     company_id = fields.Many2one(
         comodel_name='res.company',
-        string='Company',
         required=True,
         default=lambda self: self.env.company,
     )
     destruction_date = fields.Date(
-        string='Destruction Date',
         required=True,
         default=fields.Date.today,
     )
     destruction_method = fields.Selection(
         selection=DESTRUCTION_METHODS,
-        string='Destruction Method',
     )
     witness_id = fields.Many2one(
         comodel_name='res.users',
-        string='Witness',
     )
     certificate = fields.Binary(
         string='Destruction Certificate',
         attachment=True,
     )
-    certificate_filename = fields.Char(string='Certificate Filename')
+    certificate_filename = fields.Char()
     notes = fields.Text(string='Destruction Notes')
     line_ids = fields.One2many(
         comodel_name='pharma.destruction.wizard.line',
@@ -97,7 +89,7 @@ class PharmaDestructionWizard(models.TransientModel):
         if not self.certificate:
             raise ValidationError(self.env._("Attach the Destruction Certificate before confirming."))
         lines_to_destroy = self.line_ids.filtered(
-            lambda l: l.uom_id.compare(l.quantity, 0.0) > 0
+            lambda ln: ln.uom_id.compare(ln.quantity, 0.0) > 0
         )
         if not lines_to_destroy:
             raise ValidationError(self.env._("Specify a positive quantity to destroy on at least one line."))
@@ -128,24 +120,24 @@ class PharmaDestructionWizard(models.TransientModel):
 
         Quant = self.env['stock.quant'].sudo()
         fully_destroyed = all(
-            l.uom_id.compare(
+            ln.uom_id.compare(
                 sum(
                     max(0.0, q.quantity - q.reserved_quantity)
                     for q in Quant.search([
-                        ('product_id', '=', l.product_id.id),
-                        ('lot_id', '=', l.lot_id.id),
+                        ('product_id', '=', ln.product_id.id),
+                        ('lot_id', '=', ln.lot_id.id),
                         ('location_id', '=', disposal.id),
                         ('quantity', '>', 0),
                     ])
                 ),
                 0.0,
             ) <= 0
-            for l in self.line_ids
+            for ln in self.line_ids
         )
 
         method_label = dict(DESTRUCTION_METHODS).get(self.destruction_method, self.destruction_method)
         summary_lines = ', '.join(
-            f"{l.lot_id.name} ({l.quantity:g} {l.uom_id.name})" for l in lines_to_destroy
+            f"{ln.lot_id.name} ({ln.quantity:g} {ln.uom_id.name})" for ln in lines_to_destroy
         )
         body = self.env._(
             "Controlled Destruction completed on %(date)s via %(method)s (Witness: %(witness)s). "
@@ -195,7 +187,6 @@ class PharmaDestructionWizardLine(models.TransientModel):
     )
     product_id = fields.Many2one(
         comodel_name='product.product',
-        string='Product',
         required=True,
         readonly=True,
     )

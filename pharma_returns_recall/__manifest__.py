@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
+#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -14,14 +14,10 @@
 #    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
 #
-#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
-#    (LGPL v3) along with this program.
-#    If not, see <https://www.gnu.org/licenses/>.
-#
 #############################################################################
 {
     'name': 'Pharmaceutical ERP — Returns, Complaints & Recall',
-    'version': '20.0.1.16.0',
+    'version': '20.0.1.0.0',
     'category': 'Manufacturing',
     'summary': (
         'Post-dispatch pharma operations: sales returns, '
@@ -47,7 +43,7 @@ Post-dispatch pharmaceutical quality governance and reverse-logistics control:
         'account',
         'mail',
         'pharmaceutical_base',
-        'pharmaceutical_distribution',
+        'pharma_distribution',
         'pharma_dispatch',
         'pharma_traceability_coa',
         'pharma_capa_deviation',
@@ -76,4 +72,3 @@ Post-dispatch pharmaceutical quality governance and reverse-logistics control:
     'auto_install': False,
     'application': False,
 }
-

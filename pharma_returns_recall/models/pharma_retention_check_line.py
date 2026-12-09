@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
+#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -13,10 +13,6 @@
 #    but WITHOUT ANY WARRANTY; without even the implied warranty of
 #    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
-#
-#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
-#    (LGPL v3) along with this program.
-#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 from odoo import api, fields, models
@@ -34,7 +30,7 @@ class PharmaRetentionCheckLine(models.Model):
     _order = 'id'
 
     recall_id = fields.Many2one(
-        comodel_name='pharma.recall', string='Recall', index=True, ondelete='cascade',
+        comodel_name='pharma.recall', index=True, ondelete='cascade',
         help='Recall whose manufacturing defect is checked.')
     lot_id = fields.Many2one(
         comodel_name='stock.lot', string='Batch / Lot', index=True, ondelete='restrict',
@@ -42,7 +38,7 @@ class PharmaRetentionCheckLine(models.Model):
     coa_line_id = fields.Many2one(
         comodel_name='pharma.coa.line', string='CoA Result', readonly=True, ondelete='set null',
         help='Result on the Certificate of Analysis of the batch this parameter comes from.')
-    parameter = fields.Char(string='Parameter', required=True, help='Tested parameter.')
+    parameter = fields.Char(required=True, help='Tested parameter.')
     expected_min = fields.Float(string='Min', help='Lower specification limit.')
     expected_max = fields.Float(string='Max', help='Upper specification limit.')
     uom = fields.Char(string='UoM', help='Unit of the values.')
@@ -52,7 +48,7 @@ class PharmaRetentionCheckLine(models.Model):
     retest_value = fields.Float(
         string='Re-test Value', help='Value measured on the withdrawn reserve sample.')
     measured = fields.Boolean(
-        string='Measured', help='A re-test value was entered.')
+        help='A re-test value was entered.')
     status = fields.Selection(
         selection=[('pending', 'Pending'), ('pass', 'Pass'), ('fail', 'Fail')],
         string='Result', compute='_compute_status', store=True, readonly=False,

@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
+#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -13,10 +13,6 @@
 #    but WITHOUT ANY WARRANTY; without even the implied warranty of
 #    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
-#
-#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
-#    (LGPL v3) along with this program.
-#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 from datetime import date
@@ -116,7 +112,7 @@ class StockPicking(models.Model):
         help='Primary pharmaceutical category explaining why goods were returned.',
     )
     pharma_return_reason = fields.Text(
-        string='Return Reason',
+        string='Return Remarks',
         tracking=True,
         copy=False,
         help='Detailed customer or transit reason for returning the product.',
@@ -301,17 +297,17 @@ class StockPicking(models.Model):
             lot = sml.lot_id.sudo() if sml.lot_id else False
             if lot and lot.lot_status in ('recalled', 'rejected'):
                 raise ValidationError(self.env._(
-                    "QA Quality Gate: Batch %s has status '%s' and cannot be restocked.",
-                    lot.name, lot.lot_status,
+                    "QA Quality Gate: Batch %(lot)s has status '%(status)s' and cannot be restocked.",
+                    lot=lot.name, status=lot.lot_status,
                 ))
             if lot and lot.expiry_date:
                 remaining_days = (lot.expiry_date - today).days
                 if remaining_days < threshold_days:
                     raise ValidationError(self.env._(
-                        "QA Quality Gate: Batch %s has only %d days remaining before expiry "
-                        "(below threshold of %d days). Restocking rejected — product must "
+                        "QA Quality Gate: Batch %(lot)s has only %(days)d days remaining before expiry "
+                        "(below threshold of %(threshold)d days). Restocking rejected — product must "
                         "be destroyed.",
-                        lot.name, remaining_days, threshold_days,
+                        lot=lot.name, days=remaining_days, threshold=threshold_days,
                     ))
 
         quarantine_loc = self.location_dest_id
@@ -357,7 +353,7 @@ class StockPicking(models.Model):
                 transfer.sudo().action_confirm()
                 for m in transfer.move_ids:
                     src_smls = self.move_line_ids.filtered(
-                        lambda l: l.product_id == m.product_id and l.quantity > 0
+                        lambda ln: ln.product_id == m.product_id and ln.quantity > 0
                     )
                     m.move_line_ids.unlink()
                     if src_smls:
@@ -422,7 +418,7 @@ class StockPicking(models.Model):
             disposal = warehouse.sudo()._get_or_create_dispose_location()
             int_type = picking_type(self.env, warehouse, 'internal')
             Quant = self.env['stock.quant'].sudo()
-            for line in picking.move_line_ids.filtered(lambda l: l.quantity and l.lot_id):
+            for line in picking.move_line_ids.filtered(lambda ln: ln.quantity and ln.lot_id):
                 # Unreserve any open moves holding this lot in quarantine so
                 # reserved stock is not left behind when disposing the return.
                 reserving = self.env['stock.move.line'].sudo().search([
@@ -510,7 +506,7 @@ class StockPicking(models.Model):
         disposal = warehouse.sudo()._get_or_create_dispose_location()
         Quant = self.env['stock.quant'].sudo()
         qty_by_lot = {}
-        for line in self.move_line_ids.filtered(lambda l: l.quantity and l.lot_id):
+        for line in self.move_line_ids.filtered(lambda ln: ln.quantity and ln.lot_id):
             qty = line.uom_id._compute_quantity(line.quantity, line.product_id.uom_id)
             qty_by_lot[line.lot_id] = qty_by_lot.get(line.lot_id, 0.0) + qty
         wizard_lines = []
@@ -533,8 +529,8 @@ class StockPicking(models.Model):
                 }))
         if not wizard_lines:
             raise UserError(self.env._(
-                "No disposed stock of return %s remains available in %s.",
-                self.name, disposal.display_name,
+                "No disposed stock of return %(name)s remains available in %(location)s.",
+                name=self.name, location=disposal.display_name,
             ))
         wizard = self.env['pharma.destruction.wizard'].create({
             'picking_id': self.id,
@@ -676,8 +672,8 @@ class StockPicking(models.Model):
         if is_recall_recovery_move():
             return
         lines = self.move_line_ids.filtered(
-            lambda l: l.quantity and l.lot_id.lot_status == 'recalled'
-            and l.location_id.usage == 'customer' and l.location_dest_id.usage == 'internal')
+            lambda ln: ln.quantity and ln.lot_id.lot_status == 'recalled'
+            and ln.location_id.usage == 'customer' and ln.location_dest_id.usage == 'internal')
         if not lines:
             return
         recall_lines = self.env['pharma.recall.customer'].sudo().search([
@@ -751,10 +747,10 @@ class StockPicking(models.Model):
                 'classification': classification_map.get(picking.pharma_return_type, 'minor'),
                 'lot_id': lot.id if lot else False,
                 'description': self.env._(
-                    "Sales Return %s (%s): %s",
-                    picking.name,
-                    type_label or 'Return',
-                    picking.pharma_return_reason or '',
+                    "Sales Return %(name)s (%(type)s): %(reason)s",
+                    name=picking.name,
+                    type=type_label or 'Return',
+                    reason=picking.pharma_return_reason or '',
                 ),
             })
             picking.pharma_deviation_id = deviation

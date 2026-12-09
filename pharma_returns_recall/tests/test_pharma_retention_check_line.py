@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
+#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -13,10 +13,6 @@
 #    but WITHOUT ANY WARRANTY; without even the implied warranty of
 #    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
-#
-#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
-#    (LGPL v3) along with this program.
-#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 from odoo.exceptions import UserError
@@ -77,8 +73,8 @@ class TestPharmaRetentionCheckLine(PharmaReturnsRecallCommon):
         self.assertEqual(batch_a.withdrawal_id.sample_id, sample_a)
         self.assertEqual(batch_b.withdrawal_id.sample_id, sample_b)
 
-        line_a = recall.retention_check_line_ids.filtered(lambda l: l.lot_id == lot_a)
-        line_b = recall.retention_check_line_ids.filtered(lambda l: l.lot_id == lot_b)
+        line_a = recall.retention_check_line_ids.filtered(lambda ln: ln.lot_id == lot_a)
+        line_b = recall.retention_check_line_ids.filtered(lambda ln: ln.lot_id == lot_b)
         line_a.with_user(self.qa_user).retest_value = 100.0
         line_b.with_user(self.qa_user).retest_value = 85.0
 

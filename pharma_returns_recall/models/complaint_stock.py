@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
+#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -13,10 +13,6 @@
 #    but WITHOUT ANY WARRANTY; without even the implied warranty of
 #    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
-#
-#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
-#    (LGPL v3) along with this program.
-#    If not, see <https://www.gnu.org/licenses/>.
 #
 #############################################################################
 """Stock moves made by a complaint or a recall, by cause of the complaint."""
@@ -249,19 +245,19 @@ def return_lot_from_deliveries(env, lot, partner, quantity, dest, in_type, origi
                     continue
                 orig_move = m.origin_returned_move_id
                 orig_smls = orig_move.move_line_ids.filtered(
-                    lambda l: l.lot_id == lot and l.state == 'done'
+                    lambda ln: ln.lot_id == lot and ln.state == 'done'
                 )
-                m_cap = m.uom_id._compute_quantity(m.product_uom_qty, prod_uom)
+                m_cap = orig_move.uom_id._compute_quantity(orig_move.quantity, prod_uom)
                 if orig_smls:
                     lot_cap = sum(
-                        l.uom_id._compute_quantity(l.quantity, prod_uom) for l in orig_smls
+                        ln.uom_id._compute_quantity(ln.quantity, prod_uom) for ln in orig_smls
                     )
                     orig_returned = sum(
-                        l.uom_id._compute_quantity(l.quantity, prod_uom)
+                        ln.uom_id._compute_quantity(ln.quantity, prod_uom)
                         for rm in orig_move.returned_move_ids
                         if rm.state == 'done'
-                        for l in rm.move_line_ids
-                        if l.lot_id == lot and l.state == 'done'
+                        for ln in rm.move_line_ids
+                        if ln.lot_id == lot and ln.state == 'done'
                     )
                     m_cap = min(m_cap, max(0.0, lot_cap - orig_returned))
                 if m_cap <= 0:
@@ -284,6 +280,15 @@ def return_lot_from_deliveries(env, lot, partner, quantity, dest, in_type, origi
             ret.move_ids.filtered(lambda m: m.state == 'draft')._action_confirm(merge=False)
             for m, m_take in move_alloc:
                 m.move_line_ids.unlink()
+                # Take the goods out of the package they were delivered in
+                # (keep the package when all of it comes back).
+                pkg = m.origin_returned_move_id.move_line_ids.filtered(
+                    lambda row: row.lot_id == lot and row.state == 'done').result_package_id[:1]
+                pkg_qty = sum(env['stock.quant'].sudo().search([
+                    ('package_id', '=', pkg.id), ('lot_id', '=', lot.id),
+                    ('location_id', '=', m.location_id.id)]).mapped('quantity')) if pkg else 0.0
+                if pkg and prod_uom.compare(pkg_qty, m_take) < 0:
+                    pkg = env['stock.package']
                 env['stock.move.line'].sudo().create({
                     'move_id': m.id,
                     'picking_id': ret.id,
@@ -291,6 +296,8 @@ def return_lot_from_deliveries(env, lot, partner, quantity, dest, in_type, origi
                     'uom_id': prod_uom.id,
                     'lot_id': lot.id,
                     'quantity': m_take,
+                    'package_id': pkg.id,
+                    'result_package_id': pkg.id if pkg and prod_uom.compare(pkg_qty, m_take) == 0 else False,
                     'picked': True,
                     'location_id': m.location_id.id,
                     'location_dest_id': dest.id,
@@ -546,7 +553,7 @@ def retention_check_issues(env, lots, withdrawal, check_lines, verdict, owner, f
         issues.append(withdraw_step or env._("Click Withdraw Reserve Sample on %s.", owner))
     elif not check_lines:
         issues.append(env._("Click Load CoA Parameters (or add the parameters tested)."))
-    elif check_lines.filtered(lambda l: l.status == 'pending'):
+    elif check_lines.filtered(lambda ln: ln.status == 'pending'):
         issues.append(env._("Enter the re-test result of every CoA parameter."))
     issues.append(final_step)
     return issues
@@ -575,20 +582,20 @@ def coa_check_verdict(env, check_lines):
     if not check_lines:
         raise UserError(env._(
             "Load the CoA parameters of the batch (or add the parameters tested) first."))
-    pending = check_lines.filtered(lambda l: l.status == 'pending')
+    pending = check_lines.filtered(lambda ln: ln.status == 'pending')
     if pending:
         raise UserError(env._(
             "Enter the re-test result of: %s.", ', '.join(pending.mapped('parameter'))))
-    failed = check_lines.filtered(lambda l: l.status == 'fail')
+    failed = check_lines.filtered(lambda ln: ln.status == 'fail')
     return ('genuine' if failed else 'not_genuine'), failed
 
 
 def coa_check_summary(env, check_lines):
     """One line per parameter for the chatter."""
     return '; '.join(
-        f"{l.parameter}: {l.retest_value:g}{(' ' + l.uom) if l.uom else ''} "
-        f"[{l.expected_min:g}-{l.expected_max:g}] {dict(l._fields['status'].selection)[l.status]}"
-        for l in check_lines)
+        f"{ln.parameter}: {ln.retest_value:g}{(' ' + ln.uom) if ln.uom else ''} "
+        f"[{ln.expected_min:g}-{ln.expected_max:g}] {dict(ln._fields['status'].selection)[ln.status]}"
+        for ln in check_lines)
 
 
 def dispose_location(env, warehouse):

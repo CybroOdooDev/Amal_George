@@ -4,7 +4,7 @@
 #    Cybrosys Technologies Pvt. Ltd.
 #
 #    Copyright (C) 2026-TODAY Cybrosys Technologies(<https://www.cybrosys.com>)
-#    Author: Cybrosys Techno Solutions (odoo@cybrosys.com)
+#    Author: Cybrosys Techno Solutions(<https://www.cybrosys.com>)
 #
 #    You can modify it under the terms of the GNU LESSER
 #    GENERAL PUBLIC LICENSE (LGPL v3), Version 3.
@@ -14,18 +14,13 @@
 #    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #    GNU LESSER GENERAL PUBLIC LICENSE (LGPL v3) for more details.
 #
-#    You should have received a copy of the GNU LESSER GENERAL PUBLIC LICENSE
-#    (LGPL v3) along with this program.
-#    If not, see <https://www.gnu.org/licenses/>.
-#
 #############################################################################
 from odoo import api, models
-from odoo.fields import Command
 
 # 1x1 PNG: the customer's photo of the transport damage.
 DEMO_PNG = ('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkY'
             'AAAAAYAAjCB0C8AAAAASUVORK5CYII=')
-DIST = 'pharmaceutical_distribution.'
+DIST = 'pharma_distribution.'
 
 
 class PharmaReturnsDemo(models.AbstractModel):
@@ -106,7 +101,7 @@ class PharmaReturnsDemo(models.AbstractModel):
         picking = pickings.filtered(
             lambda p: p.sale_id == order and product in p.move_ids.product_id)[:1]
         line = picking.move_line_ids.filtered(
-            lambda l: l.product_id == product and l.quantity >= qty)[:1]
+            lambda ln: ln.product_id == product and ln.quantity >= qty)[:1]
         return picking, line.lot_id
 
     def _return(self, picking, lot, qty, return_type, reason):

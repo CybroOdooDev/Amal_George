@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="pharmaceutical_base.PharmaDashboard">
+        <div class="pharma-dashboard-wrapper" t-ref="this.rootRef">
+            <!-- Header: greeting, period filter and data freshness -->
+            <div class="dash-top-nav">
+                <div class="user-greeting-header">
+                    <h2 class="greeting-title">
+                        <span class="greeting-text"><t t-out="this.state.greeting"/>,</span>
+                        <span class="user-name-text"><t t-out="this.state.userName"/></span>
+                    </h2>
+                </div>
+                <div class="nav-user-actions">
+                    <div class="pd-pill-group" title="Period used by the 'Selected period' figures">
+                        <t t-foreach="this.presets" t-as="preset" t-key="preset.key">
+                            <span t-attf-class="pd-pill {{ this.state.preset === preset.key ? 'active' : '' }}"
+                                  t-on-click="() => this.setPreset(preset)" t-out="preset.label"/>
+                        </t>
+                    </div>
+                    <div class="date-filter-pill">
+                        <input type="date" t-att-value="this.state.startDate" t-on-change="this.onStartDateChange"
+                               t-att-min="this.dateMin" t-att-max="this.dateMax" class="date-input"/>
+                        <span class="date-sep">-</span>
+                        <input type="date" t-att-value="this.state.endDate" t-on-change="this.onEndDateChange"
+                               t-att-min="this.dateMin" t-att-max="this.dateMax" class="date-input"/>
+                    </div>
+                    <button type="button" class="pd-refresh" t-on-click="() => this.load()"
+                            t-att-disabled="this.state.loading" title="Refresh now">
+                        <i t-attf-class="oi oi-filled {{ this.state.loading ? 'pd-spin' : '' }}" data-icon="refresh"/>
+                        <span t-if="this.generatedAt">Data as of <t t-out="this.generatedAt"/></span>
+                        <span t-else="">Loading</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- A failed call or a broken section is said out loud, never shown as zero -->
+            <div class="pd-banner pd-banner-danger" t-if="this.state.failed">
+                <i class="oi oi-filled" data-icon="warning"/>
+                <span t-if="this.state.data">The dashboard could not be refreshed. The figures below are from <t t-out="this.generatedAt"/>.</span>
+                <span t-else="">The dashboard data could not be loaded.</span>
+                <span class="pd-banner-link" t-on-click="() => this.load()">Try again</span>
+            </div>
+            <div class="pd-banner pd-banner-warn" t-if="this.state.data and this.state.data.errors.length">
+                <i class="oi oi-filled" data-icon="warning"/>
+                <span>Some figures are missing because their section could not be computed:
+                    <strong t-out="this.state.data.errors.join(', ')"/>. Ask your administrator to check the server log.</span>
+            </div>
+
+            <div class="dash-main-grid" t-if="this.state.data">
+                <!-- Needs attention: the exception queue -->
+                <div class="card-box pd-attention-card">
+                    <div class="card-header">
+                        <div class="pd-title-row">
+                            <span class="card-header-title">Needs Attention</span>
+                            <span t-if="this.state.data.attention_critical" class="pd-tag tag-danger">
+                                <t t-out="this.state.data.attention_critical"/> critical or overdue
+                            </span>
+                            <span t-elif="this.state.data.attention_total" class="pd-tag tag-gold">
+                                <t t-out="this.state.data.attention_total"/> to follow up
+                            </span>
+                            <span t-else="" class="pd-tag tag-teal">All clear</span>
+                        </div>
+                        <span class="card-header-sub">Current position, most urgent and oldest first</span>
+                    </div>
+                    <div class="pd-attention-empty" t-if="!this.state.data.attention.length">
+                        <i class="oi oi-filled" data-icon="check_circle"/>
+                        <span>Nothing needs attention right now.</span>
+                    </div>
+                    <div class="pd-attention-list" t-else="">
+                        <t t-foreach="this.attentionRows" t-as="row" t-key="row_index">
+                            <div class="pd-attention-row" t-on-click="() => this.openAction(row.action)">
+                                <span t-attf-class="pd-tag {{ this.tagClass(row.level) }}">
+                                    <i class="oi oi-filled" t-att-data-icon="this.levelIcon(row.level)"/>
+                                    <t t-out="row.tag"/>
+                                </span>
+                                <span class="pd-attention-title" t-out="row.title" t-att-title="row.title"/>
+                                <span class="pd-attention-age" t-out="row.age"/>
+                                <span class="pd-action-btn" t-out="row.action_label"/>
+                            </div>
+                        </t>
+                    </div>
+                    <div class="pd-attention-more" t-if="this.attentionHidden">
+                        <span class="header-link" t-on-click="this.toggleAttention">
+                            <t t-if="this.state.attentionExpanded">Show fewer</t>
+                            <t t-else="">Show all (<t t-out="this.state.data.attention.length"/>)</t>
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Now: live backlog, never filtered by the period -->
+                <div class="pd-section" t-if="this.state.data.now.length">
+                    <div class="pd-section-title">
+                        <span>Now</span>
+                        <span class="pd-section-sub">Live operational backlog, not affected by the period</span>
+                    </div>
+                    <div class="pd-now-strip">
+                        <t t-foreach="this.state.data.now" t-as="tile" t-key="tile_index">
+                            <div t-attf-class="pd-now-tile level-{{ tile.level }}"
+                                 t-on-click="() => this.openAction(tile.action)">
+                                <div class="pd-now-top">
+                                    <span class="pd-now-label" t-out="tile.label"/>
+                                    <i class="oi oi-filled" t-att-data-icon="this.levelIcon(tile.level)"/>
+                                </div>
+                                <span class="pd-now-value" t-out="tile.value"/>
+                                <span class="pd-now-hint" t-out="tile.hint"/>
+                            </div>
+                        </t>
+                    </div>
+                </div>
+
+                <!-- Tabs on the left, due list on the right -->
+                <div class="pd-shell">
+                    <div class="pd-shell-main">
+                        <div class="pd-tabs" t-if="this.state.data.tabs.length">
+                            <t t-foreach="this.state.data.tabs" t-as="tab" t-key="tab.key">
+                                <span t-attf-class="pd-tab {{ this.state.activeTab === tab.key ? 'active' : '' }}"
+                                      t-on-click="() => this.setTab(tab.key)" t-out="tab.label"/>
+                            </t>
+                        </div>
+
+                        <div class="pd-widget-grid">
+                            <t t-foreach="this.activeWidgets" t-as="widget" t-key="widget.key">
+                                <div t-attf-class="card-box pd-widget pd-widget-{{ widget.size }}">
+                                    <div class="card-header">
+                                        <div class="header-title-stack">
+                                            <span class="card-header-title" t-out="widget.title"/>
+                                            <span class="card-header-sub" t-if="widget.hint" t-out="widget.hint"/>
+                                        </div>
+                                        <span t-attf-class="pd-scope pd-scope-{{ widget.scope }}" t-out="this.scopeLabel(widget)"/>
+                                    </div>
+                                    <div class="pd-stat-grid" t-if="widget.type === 'stats'">
+                                        <t t-foreach="widget.items" t-as="item" t-key="item_index">
+                                            <div t-attf-class="pd-stat {{ item.level ? 'level-' + item.level : '' }} {{ item.action ? 'is-link' : '' }}"
+                                                 t-on-click="() => this.openAction(item.action)">
+                                                <span class="pd-stat-value" t-out="item.value"/>
+                                                <span class="pd-stat-label" t-out="item.label"/>
+                                                <span class="pd-stat-sub" t-if="item.sub" t-out="item.sub"/>
+                                            </div>
+                                        </t>
+                                    </div>
+                                    <div class="pd-pipeline" t-elif="widget.type === 'pipeline'">
+                                        <t t-foreach="widget.stages" t-as="stage" t-key="stage_index">
+                                            <div t-attf-class="pd-stage {{ stage.level ? 'level-' + stage.level : '' }}"
+                                                 t-on-click="() => this.openAction(stage.action)">
+                                                <span class="pd-stage-value" t-out="stage.value"/>
+                                                <span class="pd-stage-label" t-out="stage.label"/>
+                                            </div>
+                                            <i t-if="!stage_last" class="oi oi-filled pd-stage-arrow" data-icon="arrow_forward"/>
+                                        </t>
+                                    </div>
+                                    <t t-elif="widget.type === 'list'">
+                                        <div class="pd-stat-grid pd-list-summary" t-if="widget.items and widget.items.length">
+                                            <t t-foreach="widget.items" t-as="item" t-key="item_index">
+                                                <div t-attf-class="pd-stat {{ item.level ? 'level-' + item.level : '' }} {{ item.action ? 'is-link' : '' }}"
+                                                     t-on-click="() => this.openAction(item.action)">
+                                                    <span class="pd-stat-value" t-out="item.value"/>
+                                                    <span class="pd-stat-label" t-out="item.label"/>
+                                                </div>
+                                            </t>
+                                        </div>
+                                        <div class="pd-empty" t-if="!widget.rows.length" t-out="widget.empty"/>
+                                        <div class="pd-list" t-else="">
+                                            <t t-foreach="widget.rows" t-as="row" t-key="row_index">
+                                                <div class="pd-list-row" t-on-click="() => this.openAction(row.action)">
+                                                    <div class="pd-list-text">
+                                                        <span class="pd-list-title" t-out="row.title"/>
+                                                        <span class="pd-list-sub" t-if="row.sub" t-out="row.sub"/>
+                                                    </div>
+                                                    <span t-if="row.badge" t-attf-class="pd-tag {{ this.tagClass(row.level) }}" t-out="row.badge"/>
+                                                </div>
+                                            </t>
+                                        </div>
+                                    </t>
+                                    <div t-attf-class="pd-chart-wrap {{ this.isRoundChart(widget) ? 'pd-chart-round' : '' }}" t-elif="widget.type === 'chart'">
+                                        <canvas t-att-data-widget="widget.key"/>
+                                        <div class="chart-empty-overlay" t-if="!this.chartHasData(widget)">
+                                            <i class="oi oi-filled" data-icon="info"/>
+                                            <span t-out="widget.empty"/>
+                                        </div>
+                                    </div>
+                                    <t t-elif="widget.type === 'temperature'">
+                                        <div class="pd-point-bar">
+                                            <div class="pd-pill-group" t-if="this.pointsAsPills(widget)">
+                                                <t t-foreach="widget.points" t-as="point" t-key="point.id">
+                                                    <span t-attf-class="pd-pill {{ this.state.tempPointId === point.id ? 'active' : '' }} state-{{ point.state }}"
+                                                          t-on-click="() => this.selectPoint(point.id)"
+                                                          t-att-title="this.pointStateLabel(point.state)">
+                                                        <i t-if="point.state !== 'ok'" class="oi oi-filled" data-icon="warning"/>
+                                                        <t t-out="point.name"/>
+                                                    </span>
+                                                </t>
+                                            </div>
+                                            <select t-else="" class="pd-select" t-on-change="this.onPointSelect">
+                                                <t t-foreach="widget.points" t-as="point" t-key="point.id">
+                                                    <option t-att-value="point.id" t-att-selected="this.state.tempPointId === point.id">
+                                                        <t t-out="point.name"/> — <t t-out="this.pointStateLabel(point.state)"/>
+                                                    </option>
+                                                </t>
+                                            </select>
+                                            <span class="pd-point-summary" t-if="this.state.tempSeries and this.state.tempSeries.has_data">
+                                                <t t-out="this.state.tempSeries.summary"/>
+                                                <span class="header-link ms-2" t-on-click="() => this.openAction(this.state.tempSeries.action)">View readings</span>
+                                            </span>
+                                        </div>
+                                        <div class="pd-chart-wrap">
+                                            <canvas t-att-data-widget="widget.key"/>
+                                            <div class="chart-empty-overlay" t-if="!this.chartHasData(widget)">
+                                                <i class="oi oi-filled" data-icon="info"/>
+                                                <span>No temperature reading for this monitoring point</span>
+                                            </div>
+                                        </div>
+                                    </t>
+                                </div>
+                            </t>
+                        </div>
+                    </div>
+
+                    <!-- Due in the next 7 days -->
+                    <div class="pd-shell-side">
+                        <div class="card-box pd-due-card">
+                            <div class="card-header">
+                                <div class="header-title-stack">
+                                    <span class="card-header-title">Due This Week</span>
+                                    <span class="card-header-sub">Next 7 days, soonest first</span>
+                                </div>
+                            </div>
+                            <div class="pd-empty" t-if="!this.state.data.due.length">Nothing falls due in the next 7 days.</div>
+                            <div class="pd-list" t-else="">
+                                <t t-foreach="this.state.data.due" t-as="row" t-key="row_index">
+                                    <div class="pd-list-row" t-on-click="() => this.openAction(row.action)">
+                                        <div class="pd-list-text">
+                                            <span class="pd-list-title" t-out="row.title"/>
+                                            <span class="pd-list-sub" t-if="row.kind" t-out="row.kind"/>
+                                        </div>
+                                        <span t-attf-class="pd-tag {{ row.level === 'warn' ? 'tag-gold' : 'tag-soft' }}" t-out="row.when"/>
+                                    </div>
+                                </t>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>

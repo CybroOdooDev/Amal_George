@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<templates id="template" xml:space="preserve">
+    <!--  Apps Menu Button Override  -->
+    <t t-inherit="web.NavBar.AppsMenu" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_navbar_apps_menu')]" position="replace">
+            <t t-if="!this.isScopedApp">
+                <button data-hotkey="h" title="Home Menu" aria-label="Home Menu"
+                        class="o_navbar_apps_menu pharma-back-btn"
+                        t-on-click="this._onClickMenusPanel">
+                    <i class="bi bi-house-door-fill pharma-home-icon" role="img"/>
+                </button>
+            </t>
+        </xpath>
+    </t>
+</templates>
